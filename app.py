@@ -40,6 +40,7 @@ import media_auth
 import remote_worker
 import source_cache
 import upload_media
+import clipforge_projects as projects
 import yt_account
 import api_role as _api_role
 from jsonfile import write_json_atomic
@@ -2109,6 +2110,10 @@ def _recover_jobs_from_disk():
         job_path = os.path.join(OUTPUT_DIR, job_id)
         if not os.path.isdir(job_path) or job_id in jobs:
             continue
+        if projects.enabled():
+            project = projects.read(job_path)
+            if not project or project.get("status") != "completed":
+                continue  # interrupted/failed runs can have partial metadata
         if os.path.isfile(os.path.join(job_path, _RESUME_FILE)):
             continue  # in flight (interrupted or on the other instance): resume, not recover
         if os.path.exists(os.path.join(job_path, _EXPIRED_MARKER)):
@@ -2690,6 +2695,18 @@ def _clear_resume_manifest(job_id):
     """Drop the manifest once a job reaches a terminal state, so it is never
     re-run on a later restart. Only an interrupted (still-running) job keeps it."""
     try:
+        if projects.enabled():
+            directory = os.path.join(OUTPUT_DIR, job_id)
+            project = projects.read(directory)
+            if project:
+                job = jobs.get(job_id, {})
+                project["completed_at"] = time.time()
+                if job.get("status") == "completed":
+                    project["status"] = "completed"
+                else:
+                    project["status"] = "failed"
+                    project["error"] = _job_error_text(job.get("logs", []))[-500:] or projects.INTERRUPTED
+                projects.save(directory, project)
         os.remove(os.path.join(OUTPUT_DIR, job_id, _RESUME_FILE))
     except FileNotFoundError:
         pass
@@ -2731,6 +2748,11 @@ def _resume_candidates(held: set, now: float):
     keep_reservations: set = set()
     picked = []
     for job_id in _manifest_names():
+        directory = os.path.join(OUTPUT_DIR, job_id)
+        if projects.enabled() != os.path.isfile(os.path.join(directory, projects.RECORD)):
+            continue  # never adopt a remote job or resume a private upload in hosted mode
+        if projects.enabled() and not projects.read(directory):
+            continue
         manifest_path = _manifest_path(job_id)
         # A manifest outlives only an interrupted run (the job wrapper drops it
         # at every terminal state), so a metadata file next to it means the job
@@ -2818,6 +2840,16 @@ def _register_resumed(picked) -> int:
         # Rebuild env from scratch — the manifest holds no secrets. Managed
         # (cloud) jobs get the server key; self-host falls back to its env key.
         env = child_env()
+        if projects.enabled():
+            project = projects.read(job_path)
+            if not project:
+                continue
+            env.pop("GEMINI_API_KEY", None)
+            env["CLIPFORGE_INSTRUCTIONS"] = project["instructions"]
+            for key in projects.OPTIONS:
+                if key in project["settings"]:
+                    env[key] = project["settings"][key]
+            m["cmd"] = _project_command(project, job_path)
         try:
             from cloud import proxy_ledger as _pl
             if BILLING_ENABLED and _pl.budget_exceeded_sync():
@@ -3252,6 +3284,11 @@ def _upload_job_id(filename: str) -> str:
     return filename.split("_", 1)[0]
 
 
+def _keep_project(job_id, now=None):
+    return (_job_is_active(job_id, now)
+            or os.path.isfile(os.path.join(OUTPUT_DIR, job_id, projects.RECORD)))
+
+
 def _upload_is_live(filename: str, now=None) -> bool:
     """A source the sweeps must keep: its job is live, or it is an agent
     upload slot (``pending_<upload_id>_<name>``) that has not expired, still
@@ -3260,7 +3297,7 @@ def _upload_is_live(filename: str, now=None) -> bool:
     if filename.startswith("pending_"):
         slot = pending_uploads.get(_upload_job_id(filename[len("pending_"):]))
         return slot is not None and (time.time() if now is None else now) - slot["created"] <= UPLOAD_TTL_SECONDS
-    return _job_is_active(_upload_job_id(filename), now)
+    return _keep_project(_upload_job_id(filename), now)
 
 
 def _output_jobs_size() -> int:
@@ -3306,7 +3343,7 @@ def _sweep_expired_job_dirs(now):
             expired = now - os.path.getmtime(job_path) > JOB_RETENTION_SECONDS
         except OSError:
             continue
-        if not expired or _job_is_active(job_id, now):
+        if not expired or _keep_project(job_id, now):
             continue
         print(f"🧹 Purging old job: {job_id}")
         shutil.rmtree(job_path, ignore_errors=True)
@@ -3391,7 +3428,7 @@ def _enforce_output_size_cap():
         if job_id == thumbs or _not_a_job_dir(job_id):
             continue
         p = os.path.join(OUTPUT_DIR, job_id)
-        if os.path.isdir(p) and not _job_is_active(job_id):
+        if os.path.isdir(p) and not _keep_project(job_id):
             try:
                 mtime = os.path.getmtime(p)
             except OSError:
@@ -3424,6 +3461,8 @@ def _sweep_retained_sources(now=None):
         if job_id == os.path.basename(THUMBNAILS_DIR) or _not_a_job_dir(job_id):
             continue
         try:
+            if os.path.isfile(os.path.join(OUTPUT_DIR, job_id, projects.RECORD)):
+                continue
             metas = glob.glob(os.path.join(OUTPUT_DIR, job_id, "*_metadata.json"))
             if not metas:
                 continue
@@ -5630,7 +5669,7 @@ def _finish_job(job_id, returncode, output_dir):
 
         # Self-host: silent AWS S3 backup. Cloud mode stores to R2 instead
         # (see _archive_managed_job), so skip the redundant/paid AWS upload.
-        if not BILLING_ENABLED:
+        if not BILLING_ENABLED and not projects.enabled():
             loop = asyncio.get_event_loop()
             loop.run_in_executor(None, upload_job_artifacts, output_dir, job_id)
 
@@ -5737,6 +5776,12 @@ async def run_job(job_id, job_data):
     print(f"🎬 [run_job] Executing command for {job_id}: {' '.join(cmd)}")
 
     try:
+        if projects.enabled():
+            project = projects.read(output_dir)
+            if not project:
+                raise RuntimeError("Missing permission record.")
+            project.update(status="processing", started_at=time.time())
+            projects.save(output_dir, project)
         returncode = await _run_main(
             job_id, cmd, env, tick=lambda: _refresh_partial_result(job_id, output_dir))
         _finish_job(job_id, returncode, output_dir)
@@ -6854,6 +6899,80 @@ async def process_estimate(req: EstimateRequest, request: Request):
         first_video_max_minutes=first_video_cap)}
 
 
+def _project_command(project, directory):
+    cmd = [sys.executable, "-u", "main.py", "-i", projects.source(project, UPLOAD_DIR), "-o", directory]
+    if project["output_format"] != "auto":
+        cmd.extend(["--format", project["output_format"]])
+    return cmd
+
+
+def _project_status(job_id):
+    job = jobs.get(job_id) or _job_view_from_disk(job_id)
+    return _presented_status(job_id, job) if job else "failed"
+
+
+def _idle_project(job_id):
+    if not projects.enabled() or not _is_uuid_id(job_id):
+        raise HTTPException(404, "Project not found.")
+    directory = os.path.join(OUTPUT_DIR, job_id)
+    project = projects.read(directory)
+    if not project:
+        raise HTTPException(404, "Project not found.")
+    lock = _rerender_locks.get(job_id)
+    if _job_is_active(job_id) or (lock and lock.locked()):
+        raise HTTPException(409, "Wait for processing or editing to finish.")
+    return directory, project
+
+
+@app.get("/api/clipforge/projects")
+async def clipforge_projects():
+    if not projects.enabled():
+        raise HTTPException(404, "Not found")
+    results = []
+    for jid in os.listdir(OUTPUT_DIR):
+        if not _is_uuid_id(jid):
+            continue
+        record = projects.read(os.path.join(OUTPUT_DIR, jid))
+        if record:
+            record["status"] = _project_status(jid)
+            if record["status"] == "failed":
+                record.setdefault("error", projects.INTERRUPTED)
+            record.pop("settings", None)
+            results.append(record)
+    return sorted(results, key=lambda project: project["created_at"], reverse=True)
+
+
+@app.delete("/api/clipforge/projects/{job_id}")
+async def delete_project(job_id: str):
+    directory, project = _idle_project(job_id)
+    _remove_if_present(projects.source(project, UPLOAD_DIR))
+    shutil.rmtree(directory)
+    jobs.pop(job_id, None)
+    return {"job_id": job_id}
+
+
+@app.post("/api/clipforge/projects/{job_id}/retry")
+async def retry_project(job_id: str):
+    directory, project = _idle_project(job_id)
+    if _project_status(job_id) != "failed":
+        raise HTTPException(409, "Only failed projects can be retried.")
+    source = projects.source(project, UPLOAD_DIR)
+    if os.path.islink(source) or not os.path.isfile(source):
+        raise HTTPException(409, "Source video missing. Restore your backup or start a new project.")
+    _clean_for_retry(directory)
+    for name in ("started_at", "completed_at", "error"):
+        project.pop(name, None)
+    project["status"] = "queued"
+    projects.save(directory, project)
+    _write_resume_manifest(job_id, _project_command(project, directory), 2, None, None, False)
+    manifest = _read_manifest(job_id)
+    if not manifest:
+        raise HTTPException(507, "Could not queue project. Check available disk space.")
+    jobs.pop(job_id, None)
+    _register_resumed([(job_id, manifest)])
+    return {"job_id": job_id}
+
+
 @app.post("/api/process")
 async def process_endpoint(
     request: Request,
@@ -6878,8 +6997,9 @@ async def process_endpoint(
     source_end: Optional[str] = Form(None),
 ):
     _check_submit_rate(request)
-    api_key = await resolve_gemini(request)
-    if not api_key and not (llm_backend.active() and not BILLING_ENABLED):
+    project = await projects.declaration(request, file) if projects.enabled() else None
+    api_key = None if project else await resolve_gemini(request)
+    if not project and not api_key and not (llm_backend.active() and not BILLING_ENABLED):
         # Self-host with an OpenAI-compatible server configured needs no
         # Google key for the core pipeline: the moment picker runs there and
         # the frame-based stages degrade on their own (layout_picker returns
@@ -6891,7 +7011,7 @@ async def process_endpoint(
 
     # Handle JSON body manually for URL payload
     content_type = request.headers.get("content-type", "")
-    if "application/json" in content_type:
+    if not project and "application/json" in content_type:
         try:
             body = await request.json()
         except ValueError:
@@ -6986,10 +7106,8 @@ async def process_endpoint(
                    else "url" if url else "file"),
     }
 
-    job_id = str(uuid.uuid4())
+    job_id = project.pop("submission_id") if project else str(uuid.uuid4())
     job_output_dir = os.path.join(OUTPUT_DIR, job_id)
-    _begin_job_dir(job_id)  # the sweeps keep its dir and source until it is in `jobs`
-    os.makedirs(job_output_dir, exist_ok=True)
 
     # Prepare Command
     # sys.executable, not "python": bare "python" resolves against PATH, which
@@ -7039,6 +7157,8 @@ async def process_endpoint(
             val = float(raw)
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail=f"{name} must be a number")
+        if not math.isfinite(val):
+            raise HTTPException(400, f"{name} must be a finite number")
         if integer and val != int(val):
             raise HTTPException(status_code=400, detail=f"{name} must be an integer")
         if not (lo <= val <= hi):
@@ -7068,6 +7188,21 @@ async def process_endpoint(
         env["AUTO_CAPTIONS"] = "0"
         print(f"[captions] job={job_id} auto-captions off")
 
+    if project:
+        # Atomic claim even when two matching multipart requests arrive together.
+        try:
+            os.mkdir(job_output_dir)
+        except FileExistsError:
+            if projects.read(job_output_dir):
+                return {"job_id": job_id, "status": _project_status(job_id)}
+            raise HTTPException(409, "Submission in progress or ID already in use.")
+        if glob.glob(os.path.join(UPLOAD_DIR, f"{job_id}_*")):
+            os.rmdir(job_output_dir)
+            raise HTTPException(409, "Submission ID already in use.")
+        env["CLIPFORGE_INSTRUCTIONS"] = project["instructions"]
+    else:
+        os.makedirs(job_output_dir, exist_ok=True)
+    _begin_job_dir(job_id)
     input_path = None
     if url:
         # Keep the downloaded source inside the job dir: the clip editor's
@@ -7116,6 +7251,8 @@ async def process_endpoint(
         # filename so a name like "../../main.py" can't escape UPLOAD_DIR.
         safe_name = upload_media.stored_name(
             _clamp_upload_name(os.path.basename(file.filename or "upload") or "upload"))
+        if project:
+            safe_name = "source" + os.path.splitext(safe_name)[1]
         raw_path = os.path.join(UPLOAD_DIR, f"{job_id}_raw{os.path.splitext(safe_name)[1]}")
 
         # Read file in chunks to check size
@@ -7141,6 +7278,9 @@ async def process_endpoint(
             await asyncio.to_thread(_discard_rejected_source, raw_path, job_output_dir)
             raise
         input_path = checked["path"]
+        if project and not checked["video"]:
+            await asyncio.to_thread(_discard_rejected_source, input_path, job_output_dir)
+            raise HTTPException(400, "Upload a file with a video stream.")
         upload_duration = await asyncio.to_thread(_media_duration_seconds, input_path)
         if MIN_SOURCE_SECONDS > 0 and 0 < upload_duration < MIN_SOURCE_SECONDS:
             await asyncio.to_thread(_discard_rejected_source, input_path, job_output_dir)
@@ -7234,6 +7374,16 @@ async def process_endpoint(
     # caller connected to.
     api_base = os.environ.get("PUBLIC_API_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
 
+    if project:
+        project.update(job_id=job_id, created_at=attestation["timestamp"], status="queued",
+                       container=os.path.splitext(input_path)[1], output_format=output_format,
+                       settings={k: env[k] for k in projects.OPTIONS if k in env})
+        try:
+            projects.save(job_output_dir, project)
+        except OSError:
+            _discard_rejected_source(input_path, job_output_dir)
+            raise HTTPException(507, "Could not save your declaration. Check available disk space.")
+
     # Enqueue Job
     _end_submission(job_id)  # from here the job counts in `jobs` itself
     jobs[job_id] = {
@@ -7305,6 +7455,11 @@ def _job_view_from_disk(job_id):
     if not os.path.isdir(job_path):
         return None
     m = _read_manifest(job_id)
+    if m is None and projects.enabled() and _is_uuid_id(job_id):
+        project = projects.read(job_path)
+        if project and project.get("status") != "completed":
+            return {"status": "failed", "logs": _TimedLog([project.get("error", projects.INTERRUPTED)]),
+                    "user_id": None, "result": None}
     if m is None and os.path.exists(os.path.join(job_path, _EXPIRED_MARKER)):
         owner = None
         try:
