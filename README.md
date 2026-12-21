@@ -1,6 +1,8 @@
 # ClipForge · local studio
 
-Create vertical clips from your own recordings, review the transcript, edit the results and save MP4s or a ZIP. Processing runs on your computer with Docker Desktop, Faster Whisper, Ollama and FFmpeg.
+Create vertical clips from your own recordings, review the transcript, edit the results and save MP4s or a ZIP. ClipForge runs in Docker Desktop. Ollama runs directly on your Mac to use Apple Silicon for local passage ranking.
+
+**First setup on a new Mac** requires Docker Desktop and the native Ollama command line tool (`brew install ollama`). The ClipForge launcher handles the model download and starts Ollama for you.
 
 **On a Mac**, start Docker Desktop and double-click [Start ClipForge.command](Start%20ClipForge.command) in Finder. It opens [ClipForge](http://127.0.0.1:5175/) when ready. Double-click [Stop ClipForge.command](Stop%20ClipForge.command) to shut down. Your projects stay in `.clipforge/`.
 
@@ -8,13 +10,13 @@ Create vertical clips from your own recordings, review the transcript, edit the 
 
 ```sh
 ./clipforge          # start, then open http://127.0.0.1:5175/
-./clipforge status   # check the services
+./clipforge status   # check the studio, model and GPU
 ./clipforge stop     # shut down
 ```
 
 The first run downloads images and models. No API key or account is required. Try a video with clear speech lasting at least 45 seconds. Select a rights basis, confirm permission and choose **Generate clips**. Choose **YouTube** to paste a single video link you have permission to download. This step needs internet. Under **Upload file**, the optional reference link remains passive.
 
-[Setup, troubleshooting and backup](docs/clipforge/OPERATIONS.md) · [Local tickets and specs](docs/clipforge/IMPLEMENTATION_BACKLOG.md) · [Verification](docs/clipforge/TESTING.md) · [Licenses](docs/clipforge/THIRD_PARTY_NOTICES.md)
+[Setup, troubleshooting and backup](docs/clipforge/OPERATIONS.md) · [Local tickets and specs](docs/clipforge/IMPLEMENTATION_BACKLOG.md) · [Verification](docs/clipforge/TESTING.md) · [Model benchmark](docs/clipforge/BENCHMARK.md) · [Licenses](docs/clipforge/THIRD_PARTY_NOTICES.md)
 
 The original OpenShorts README follows. Its setup instructions start a separate product profile that also uses port 5175. Use the launcher above for ClipForge.
 

@@ -2,23 +2,34 @@
 
 ## Start and stop
 
-Start Docker Desktop and wait for its engine. On macOS, double-click **Start ClipForge.command** in the project folder. It opens [the studio](http://127.0.0.1:5175/) when ready. Double-click **Stop ClipForge.command** to shut it down. If Finder cannot run the shortcut, open Terminal in this folder and use the same commands as the shortcuts.
+Start Docker Desktop and wait for its engine. The launcher handles native Ollama and the studio container. On macOS, double-click **Start ClipForge.command** in the project folder. It opens [the studio](http://127.0.0.1:5175/) when ready. Double-click **Stop ClipForge.command** to shut it down. If Finder cannot run the shortcut, open Terminal in this folder and use the same commands as the shortcuts.
 
 ```sh
 ./clipforge          # start or reopen the services
-./clipforge status   # check both containers
-./clipforge logs     # follow recent output, Ctrl-C to leave
+./clipforge status   # check studio, installed models and active processor
+./clipforge logs     # follow studio output, Ctrl-C to leave
 ./clipforge stop     # stop both services, keep the library and models
 ```
 
 With the terminal launcher, open <http://127.0.0.1:5175/> yourself. Closing the terminal or tab leaves processing running. Wait for active renders before stopping. After restarting Docker or your computer, start ClipForge manually. Use this launcher alone. The upstream Compose setup in the original README also uses port 5175.
 
+## Native Ollama
+
+On a new Apple Silicon Mac install the Ollama CLI once with `brew install ollama`. This is a command line program, so there is no Ollama icon in Applications. No separate login service is needed. The default model is `gemma3:4b`. [The benchmark](BENCHMARK.md) describes the choice.
+
+The launcher starts a native user-session service named `local.clipforge.ollama`. It binds to 127.0.0.1:11434 and disables Ollama cloud features. Docker Desktop connects through `host.docker.internal`. The app waits for both services and checks that the studio can reach its configured model. If Ollama was already running separately, the launcher reuses it and leaves it running on shutdown. In that case the existing service controls its own network and memory settings.
+
+* Run `ollama list` to see models installed on the Mac. Run `ollama ps` during selection to see processor and memory. An empty table is normal between jobs. The dashboard identifies the model under clip settings.
+* The managed service loads one model at a time, with an 8,192-token context and one request in flight. GPU acceleration applies to language inference. Media processing and Whisper still use the CPU inside Docker.
+* To try a different local model, use `CLIPFORGE_MODEL=gemma3:12b ./clipforge`. This can download additional weights. The ordinary launcher selects the default on the next start. Models are never removed by the launcher.
+* For service diagnostics use `tail -n 40 "$HOME/Library/Logs/ClipForge/ollama.log"`. Leave the Ollama port bound to loopback. Keep the log private.
+
 ## Requirements and storage
 
 * Use a local Docker engine with Compose v2 supporting `up --wait`, a POSIX shell, curl and shasum. The launcher checks for a Unix socket. No host Python, Node, FFmpeg, provider keys, database or .env file is required.
 * First setup needs internet for images, packages and model weights. Allow several minutes. Normal starts reuse cached files. An intentional rebuild or replacing missing files can require downloads again.
-* Tested on Apple Silicon with roughly 12 GiB available to Docker. Allow at least 20 GB free for installation, plus build cache and room for your footage and exports. These are planning estimates. Check host space with `df -h .` and Docker usage with `docker system df`.
-* The browser and API share a loopback port. Ollama uses the internal Docker network. This is a single-user app with no login. Other accounts or programs on the same machine could access it. Use a trusted computer and keep the port private. Avoid synced folders for sensitive media.
+* Tested on an M5 MacBook Pro with 32 GB of unified memory and roughly 12 GiB available to Docker. Allow at least 30 GB free for installation, plus build cache and room for your footage and exports. These are planning estimates. Check host space with `df -h .` and Docker usage with `docker system df`.
+* The browser and API share a loopback port. The model service runs on a separate local port. This is a single-user app with no login. Other accounts or programs on the same machine could access it. Use a trusted computer and keep the port private. Avoid synced folders for sensitive media.
 
 ## From recording to download
 
@@ -36,7 +47,7 @@ YouTube import contacts YouTube over the internet after you press **Generate cli
 
 The hidden `.clipforge/` folder holds private data. Use Command-Shift-period to see it in Finder. `uploads/` contains normalised recordings. Each `output/<job-id>/` contains a hidden project record, metadata, transcript data, editing files and renders. Keep both directories together. The library persists until you delete projects. Monitor usage with `du -sh .clipforge/*`.
 
-Model files in `.cache/clipforge/` and the Docker volume `clipforge-models` are replaceable. Docker resets can clear images and the model volume. Browser downloads live wherever you saved them.
+The speech and detection weights live under `.cache/clipforge/`. Ollama stores its weights in `~/.ollama/models/` by default. These replaceable caches are separate from the library. Browser downloads live wherever you saved them.
 
 Run from the repository root. This creates a new backup in your home folder and compares its contents before starting again. Keep a second copy on a private disk for protection against disk failure.
 
@@ -78,6 +89,7 @@ Open a saved project and play an export before retiring the previous copy. Never
 | Symptom | Action |
 |---|---|
 | Docker unavailable or remote context rejected | Start Docker Desktop. Inspect `docker context ls` and choose the local Docker Desktop context. Clear any remote DOCKER_HOST and DOCKER_CONTEXT overrides in your shell. |
+| Cannot reach the local model | Check `./clipforge status`, `ollama list` and the native log. Check for an existing service on port 11434. Restart Docker Desktop if the studio cannot resolve the host. |
 | Port 5175 occupied | Check `docker ps` and `lsof -nP -iTCP:5175`. Stop the conflicting app if it is yours, then relaunch. |
 | Setup download or digest error | Check disk space and internet access, then rerun the launcher. Keep the checksum checks enabled. |
 | YouTube import failed | Check the video link, connection, duration and size. YouTube may restrict downloads or have no compatible streams. For your own videos, you can also download from YouTube Studio and use Upload file. |

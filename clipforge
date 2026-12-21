@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 umask 077
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-export CLIPFORGE_MODEL="${CLIPFORGE_MODEL:-gemma3:12b}"
+export CLIPFORGE_MODEL="${CLIPFORGE_MODEL:-gemma3:4b}"
 native() { ./bin/clipforge-ollama "$@"; }
 compose() { docker compose -p clipforge -f compose.clipforge.yaml "$@"; }
 

@@ -11,7 +11,8 @@ The studio image retains the root license and notice and the separate license in
 | [OpenShorts](https://github.com/mutonby/openshorts) | Existing queue, media validation, transcription, selection, editing, rendering, UI components and fonts. See the licenses above. |
 | [Faster Whisper](https://github.com/SYSTRAN/faster-whisper) and [base weights](https://huggingface.co/Systran/faster-whisper-base) | Local speech recognition. The launcher checks the model files against [the manifest](../../bin/clipforge-models.sha256). |
 | [Ultralytics](https://www.ultralytics.com/license) YOLOv8n | Detection for framing, with weights sourced from the Ultralytics assets release. Review its AGPL and enterprise terms before sharing. |
-| [Ollama](https://github.com/ollama/ollama) and [Qwen2.5 3B](https://ollama.com/library/qwen2.5:3b) | Local text selection. The 3B model has separate Qwen terms. |
+| [Ollama](https://github.com/ollama/ollama) and [Gemma 3](https://ollama.com/library/gemma3) | Local inference with open weights under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms). |
+| [Qwen2.5 3B](https://ollama.com/library/qwen2.5:3b) and [Qwen3 8B](https://ollama.com/library/qwen3:8b) | Comparison models only. The 3B model has separate Qwen research terms. Model weights are not part of this repository. |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp), [EJS](https://github.com/yt-dlp/ejs) and [Deno](https://github.com/denoland/deno) | Optional single-video YouTube import. The CPU lock and Dockerfile pin these dependencies. |
 | [FFmpeg](https://ffmpeg.org/legal.html) and [PyAV](https://github.com/PyAV-Org/PyAV) | Decoding, normalisation, compositing and encoding. Codec and build options affect distribution obligations. |
 

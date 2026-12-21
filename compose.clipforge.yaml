@@ -10,7 +10,7 @@ services:
       CLIPFORGE: "1"
       DISABLE_YOUTUBE_URL: "1"
       LLM_BASE_URL: http://host.docker.internal:11434/v1
-      LLM_MODEL: "${CLIPFORGE_MODEL:-gemma3:12b}"
+      LLM_MODEL: "${CLIPFORGE_MODEL:-gemma3:4b}"
       WHISPER_MODEL: /models/whisper-base
       YOLO_MODEL_PATH: /models/yolov8n.pt
       HF_HUB_OFFLINE: "1"

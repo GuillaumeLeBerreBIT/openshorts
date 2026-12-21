@@ -85,6 +85,19 @@ def candidates(transcript, duration, low, high, target):
     whole = {a: b for a, b in zip(boundaries, boundaries[1:])
              if low <= units[b - 1].end - units[a].start <= high
              and (target == 1 or units[b - 1].end - units[a].start < 2 * low)}
+    # A breath before the payoff can leave a final sentence too short to
+    # stand alone. Keep it with the preceding story if the next pause is
+    # longer, and the complete story still fits the requested duration.
+    for a, b, c in zip(boundaries, boundaries[1:], boundaries[2:]):
+        if not (low <= units[b - 1].end - units[a].start
+                and units[c - 1].end - units[b].start < low
+                and units[c - 1].end - units[a].start <= high):
+            continue
+        gap = units[b].start - units[b - 1].end
+        following = units[c].start - units[c - 1].end if c < len(units) else math.inf
+        if gap <= 3 and gap < following:
+            whole[a] = c
+
     # A Whisper chunk can begin in the middle of a sentence. Prefer a nearby
     # full sentence, and always consider the next thought after a natural cut.
     strong = [units[i].start for i in sorted(breaks) if i < len(units) and breaks[i] >= 2]

@@ -134,3 +134,12 @@ def test_complete_partition_avoids_repeating_the_same_story_to_the_model(setting
                                for i, (a, b) in enumerate(spans)]}
     items = candidates(transcript, 50, 10, 25, 2)
     assert [(p.start, p.end) for p in items] == [(0, 18), (18.5, 35), (35.2, 50)]
+
+
+def test_short_payoff_after_a_breath_stays_with_its_story(settings):
+    from clipforge_passages import candidates
+    spans = [(0, 17.4, "Welcome back."), (18.5, 34.7, "We raised our prices."),
+             (35.5, 39.7, "We finally made a profit."), (40.7, 57, "Moving on.")]
+    transcript = {"segments": [dict(start=a, end=b, text=text) for a, b, text in spans]}
+    options = candidates(transcript, 57, 10, 25, 2)
+    assert [(p.start, p.end) for p in options] == [(0, 17.4), (18.5, 39.7), (40.7, 57)]

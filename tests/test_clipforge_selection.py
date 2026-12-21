@@ -97,7 +97,7 @@ def test_inherited_provider_settings_cannot_override_local_mode(clipforge, monke
 
     def ollama(request):
         assert request.headers["authorization"] == "Bearer ollama"
-        assert json.loads(request.content)["model"] == "gemma3:12b"
+        assert json.loads(request.content)["model"] == "gemma3:4b"
         return completion('{"windows": []}')
 
     serve(monkeypatch, ollama)
@@ -179,3 +179,15 @@ def test_local_cut_prefers_complete_sentences_within_duration_limits():
     ]]
     assert snap_clip_to_words(3, 14, words, 17, min_duration=9, max_duration=12,
                               prefer_sentences=True) == (2, 12)
+
+
+def test_local_qwen3_ranking_requests_scores_without_extended_reasoning(clipforge, monkeypatch):
+    from clipforge_passages import Rankings
+    monkeypatch.setenv("LLM_MODEL", "qwen3:8b")
+
+    def ollama(request):
+        assert json.loads(request.content)["reasoning_effort"] == "none"
+        return completion('{"ratings": []}')
+
+    serve(monkeypatch, ollama)
+    llm_backend.generate_json("rank these", Rankings)

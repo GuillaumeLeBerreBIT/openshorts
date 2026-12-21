@@ -61,7 +61,7 @@ def base_url() -> str:
 
 
 def model_name() -> str:
-    default = "gemma3:12b" if clipforge() else DEFAULT_MODEL
+    default = "gemma3:4b" if clipforge() else DEFAULT_MODEL
     return (os.environ.get("LLM_MODEL") or "").strip() or default
 
 
@@ -175,6 +175,9 @@ def _request_json(url: str, prompt: str, schema: Type[BaseModel], model: str):
     with _client() as client:
         for fmt in _response_formats(schema):
             body = {"model": model, "messages": messages, "temperature": 0.2, "stream": False}
+            if clipforge() and model.startswith("qwen3:"):
+                # The picker needs a short score per ID, with no extended deliberation.
+                body["reasoning_effort"] = "none"
             if fmt is not None:
                 body["response_format"] = fmt
             resp = client.post(url, json=body, headers=_headers())

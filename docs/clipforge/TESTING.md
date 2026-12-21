@@ -1,5 +1,13 @@
 # Verification
 
+## Native Ollama and passage selection
+
+The updated Python regression suite passed 3,113 tests with 203 skips. The isolated studio image passed all 67 ClipForge tests. Browser checks passed all six cases including display of the configured model. The dashboard build and lint checks passed. The large bundle warning remains.
+
+The selector tests exercise invented IDs and timings, confusing sentence breaks, continuous speech, ads, invalid scores, a thirty-minute transcript and non-overlapping cuts. [The benchmark](BENCHMARK.md) measures selection with real local language models. A separate 50-second synthetic continuous recording went through Chrome, transcription, ranking, rendering and download. After correcting the passage boundaries the two selected sections began at the start of the watering and compost stories. FFmpeg decoded the downloaded portrait MP4 with sound.
+
+For the final Mac check, the Docker studio used native Gemma 3 4B on a synthetic 103-second business interview. It selected both business stories (18.52–39.66 and 61.50–83.20 seconds). The first cut included the sentence about finally making a profit. Chrome saved the MP4, and FFmpeg decoded H.264 video at 1080 × 1920 with AAC audio. After the Finder stop and start shortcuts, the same download was byte-identical. Another ranking request from inside Docker succeeded and Ollama reported GPU execution. Both disposable projects were removed.
+
 ## YouTube source extension
 
 The updated Python regression suite passed 3,103 tests with 203 skips. All 57 ClipForge tests passed in the studio image with networking disabled. Dashboard lint and the ClipForge build passed with a bundle size warning. All six browser tests passed.
@@ -44,7 +52,8 @@ import sys
 sys.path.append("/host-tests")
 import pytest
 sys.exit(pytest.main(["-q", "-p", "no:cacheprovider",
-    "/checks/test_clipforge_selection.py", "/checks/test_clipforge_library.py",
+    "/checks/test_clipforge_passages.py", "/checks/test_clipforge_selection.py",
+    "/checks/test_clipforge_library.py",
     "/checks/test_clipforge_intake.py"]))'
 ```
 
