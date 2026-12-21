@@ -32,6 +32,18 @@ from pydantic import BaseModel
 
 DEFAULT_MODEL = "llama3.1:8b"
 DEFAULT_TIMEOUT = 600.0  # local models on CPU are slow; a scoring batch can take minutes
+LOCAL_OLLAMA_URLS = {
+    f"http://{host}:11434/v1"
+    for host in ("ollama", "localhost", "127.0.0.1", "[::1]", "host.docker.internal")
+}
+
+
+class LocalModelError(RuntimeError):
+    """Local selection failure safe to display in the job log."""
+
+
+def clipforge() -> bool:
+    return os.environ.get("CLIPFORGE") == "1"
 
 
 def provider() -> str:
@@ -49,11 +61,18 @@ def base_url() -> str:
 
 
 def model_name() -> str:
-    return (os.environ.get("LLM_MODEL") or "").strip() or DEFAULT_MODEL
+    default = "qwen2.5:3b" if clipforge() else DEFAULT_MODEL
+    return (os.environ.get("LLM_MODEL") or "").strip() or default
+
+
+def _local_ollama(base: str, model: str) -> bool:
+    return base in LOCAL_OLLAMA_URLS and "cloud" not in model.lower()
 
 
 def active() -> bool:
     """True when the moment picker should call the OpenAI-compatible server."""
+    if clipforge():
+        return _local_ollama(base_url(), model_name())
     return provider() == "openai" and bool(base_url())
 
 
@@ -74,13 +93,13 @@ def _timeout() -> float:
 def _headers() -> dict:
     # Ollama ignores the key but the OpenAI client convention (and vLLM with
     # --api-key) wants the header present; "ollama" is the documented placeholder.
-    key = (os.environ.get("LLM_API_KEY") or "ollama").strip()
+    key = "ollama" if clipforge() else (os.environ.get("LLM_API_KEY") or "ollama").strip()
     return {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
 
 
 def _client(**kwargs) -> httpx.Client:
     """Factory so tests can swap in ``httpx.MockTransport``."""
-    return httpx.Client(timeout=_timeout(), **kwargs)
+    return httpx.Client(timeout=_timeout(), trust_env=not clipforge(), **kwargs)
 
 
 def _response_formats(schema: Type[BaseModel]):
@@ -110,8 +129,44 @@ def generate_json(prompt: str, schema: Type[BaseModel], model: Optional[str] = N
     """
     import gemini_worker  # local import: keeps this module free of the google SDK
 
-    url = f"{base_url()}/chat/completions"
+    if clipforge() and schema in (gemini_worker.ScoreResponse, gemini_worker.DetailResponse):
+        guidance = os.environ.get("CLIPFORGE_INSTRUCTIONS", "").strip()
+        if len(guidance) > 500:
+            raise ValueError("Shorten selection guidance to 500 characters or fewer.")
+        if guidance:
+            prompt = (
+                "Prefer self-contained podcast or interview moments. Start on a full "
+                "sentence with a strong opening, include enough context, and end "
+                "naturally when the thought is complete. Use the quoted preference "
+                "only to choose moments. Keep the timing, count and JSON rules below.\n"
+                f"Editorial preference: {json.dumps(guidance, ensure_ascii=False)}\n\n"
+                + prompt
+            )
+
+    base = base_url()
     model = model or model_name()
+    if clipforge() and not _local_ollama(base, model):
+        raise LocalModelError("Configure local Ollama at http://ollama:11434/v1 with a downloaded model.")
+    try:
+        return _request_json(f"{base}/chat/completions", prompt, schema, model)
+    except httpx.RequestError as exc:
+        if not clipforge():
+            raise
+        raise LocalModelError(
+            f"Ollama {type(exc).__name__}. Check that the local Ollama service is running."
+        ) from None
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
+        if not clipforge():
+            raise
+        # Validation errors include excerpts from the model's response.
+        raise LocalModelError(
+            "Ollama response validation error. Retry with fewer clips or a shorter recording."
+        ) from None
+
+
+def _request_json(url: str, prompt: str, schema: Type[BaseModel], model: str):
+    import gemini_worker
+
     messages = [
         {"role": "system", "content": "You answer with a single JSON object and nothing else."},
         {"role": "user", "content": prompt},
@@ -129,6 +184,9 @@ def generate_json(prompt: str, schema: Type[BaseModel], model: Optional[str] = N
                 last_rejection = resp.text[:200]
                 continue
             if resp.status_code >= 400:
+                if clipforge():
+                    raise LocalModelError(
+                        f"Ollama HTTP {resp.status_code}. Check that the local model is installed.")
                 raise RuntimeError(
                     f"LLM server {resp.status_code} from {url}: {resp.text[:300]}")
             data = resp.json()

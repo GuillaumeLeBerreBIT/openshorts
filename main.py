@@ -2456,6 +2456,7 @@ def auto_hook_clip(clip_path, clip, captions=None, mark=False):
     the served ``wm_`` copy of the captioned file, so mark_delivery finds it
     made instead of decoding the captioned file again for its own pass."""
     text = (clip.get('viral_hook_text') or '').strip()
+    hook_log = "" if llm_backend.clipforge() else f": {text}"
     if not text:
         return None
     style = os.environ.get("AUTO_HOOK_STYLE", "pill")
@@ -2494,7 +2495,7 @@ def auto_hook_clip(clip_path, clip, captions=None, mark=False):
                 note(add_hook_to_video(clip_path, text, out_path, duration=seconds,
                                        style=style, also=(vf, captioned, ass_path), mark=marked,
                                        clean=not (marked and clean_twin.lazy()), **place))
-                print(f"   🪝 Hook + 💬 captions burned in one pass ({style}, {seconds:g}s): {text}")
+                print(f"   🪝 Hook + 💬 captions burned in one pass ({style}, {seconds:g}s){hook_log}")
                 return out_path, {**config, "_captioned": captioned}
             except Exception as e:
                 # The job log truncates long lines, so name the exit code and the
@@ -2512,7 +2513,7 @@ def auto_hook_clip(clip_path, clip, captions=None, mark=False):
                         os.remove(partial)
         note(add_hook_to_video(clip_path, text, out_path, duration=seconds,
                                style=style, **place))
-        print(f"   🪝 Hook burned ({style}, {seconds:g}s): {text}")
+        print(f"   🪝 Hook burned ({style}, {seconds:g}s){hook_log}")
         return out_path, config
     except Exception as e:
         print(f"   ⚠️ Auto-hook failed ({type(e).__name__}: {e}) — "
@@ -3196,9 +3197,9 @@ def transcribe_video(video_path, slot_timeout=None):
 
     print(f"   Detected language '{transcript['language']}', "
           f"{len(transcript['segments'])} segments")
-    for segment in transcript['segments']:
-        # Print progress to keep user informed (and prevent timeouts feeling)
-        print(f"   [{segment['start']:.2f}s -> {segment['end']:.2f}s] {segment['text']}")
+    if not llm_backend.clipforge():
+        for segment in transcript['segments']:
+            print(f"   [{segment['start']:.2f}s -> {segment['end']:.2f}s] {segment['text']}")
 
     return transcript
 
@@ -3326,6 +3327,8 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
         client = None
         model_name = llm_backend.model_name()
         print(f"\U0001f916  Analyzing with local LLM at {llm_backend.base_url()} (2-pass: score → detail)...")
+    elif llm_backend.clipforge():
+        raise RuntimeError("Configure local Ollama at http://ollama:11434/v1 with a downloaded model.")
     else:
         print("\U0001f916  Analyzing with Gemini (2-pass: score → detail)...")
         api_key = os.getenv("GEMINI_API_KEY")
@@ -3499,6 +3502,17 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
                                     key=lambda s: float(s.get("start") or 0))
                     print(f"   Recovered {len(extra)} clip(s) from them.")
 
+        if llm_backend.clipforge():
+            # Small models can invent timestamps. Discard impossible ranges
+            # before they displace a valid pick, and give word snapping an
+            # in-bounds fallback even when the last word is far from the cut.
+            shorts = [s for s in shorts if 0 <= s["start"] < video_duration
+                      and s["start"] < s["end"] and math.isfinite(s["end"])]
+            for s in shorts:
+                s["start"] = min(s["start"], max(0, video_duration - min_secs))
+                s["end"] = min(video_duration, s["start"] + max_secs,
+                               max(s["end"], s["start"] + min_secs))
+
         if len(shorts) > max_clips:
             # By score, never by position: the results arrive in transcript
             # order, so slicing kept the earliest clips and silently dropped
@@ -3532,7 +3546,7 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
                 "total_cost": sum(c.get("total_cost", 0) for c in costs),
                 "model": model_name,
             }
-            if llm_route.wants("clips"):
+            if not llm_backend.clipforge() and llm_route.wants("clips"):
                 # Who answered each call, at what real cost, and why Gemini
                 # answered the ones it did: the before/after of the routing.
                 cost_analysis.update(llm_route.summarize(costs))
@@ -3544,6 +3558,9 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
             print(f"\U0001f4b0 Total cost ({model_name}, 2-pass, {len(costs)} calls): ${cost_analysis['total_cost']:.6f}")
 
         if not shorts:
+            if llm_backend.clipforge():
+                raise llm_backend.LocalModelError(
+                    "No usable clips found. Try a recording with clearer speech or a shorter clip length.")
             print("⚠️ 2-pass returned no clips.")
             return None
 
@@ -3556,7 +3573,11 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
         # reason instead of a generic "no clips found".
         print(f"🚫 {e}")
         raise
+    except llm_backend.LocalModelError:
+        raise
     except Exception as e:
+        if llm_backend.clipforge():
+            raise RuntimeError("Local clip selection failed. Check Ollama and retry with fewer clips.") from None
         print(f"❌ Gemini Error: {e}")
         return None
 
@@ -3704,6 +3725,8 @@ def get_visual_clips(video_path, video_duration, language="en", viewer_clips=Non
     stretch (``vision_segments``), and the picks are merged, de-overlapped
     and cut to the best ``CLIP_TARGET_MAX`` by score: a silent multi-hour
     console capture used to fail at the model."""
+    if llm_backend.clipforge():
+        raise RuntimeError("No usable speech detected. Upload a recording with clear spoken audio.")
     print("🎥  Silent video — analyzing with Gemini vision (no transcript)...")
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
@@ -3824,6 +3847,11 @@ if __name__ == '__main__':
                              "(light_source.py) into the job directory --output, and exit.")
 
     args = parser.parse_args()
+    if llm_backend.clipforge():
+        # Optional layout, subtitle and hook analysis all consult this key.
+        os.environ["GEMINI_API_KEY"] = ""
+        if args.url or args.fetch_windows:
+            parser.error("ClipForge accepts local recordings only.")
     if args.fetch_windows:
         sys.exit(fetch_windows_for_worker(args.url, args.output))
     output_format = args.format
@@ -4192,7 +4220,8 @@ if __name__ == '__main__':
                 transcript = transcribe_video(input_video)
                 save_transcript_checkpoint(output_dir, transcript, input_video, duration)
             except NoAudioError as e:
-                print(f"🔇 {e} — switching to visual analysis.")
+                if not llm_backend.clipforge():
+                    print(f"🔇 {e} — switching to visual analysis.")
         if transcript is not None and args.url and not transcript_from_cache:
             # Kept only when this job's source is the cached file, uncut.
             import source_cache
@@ -4203,8 +4232,9 @@ if __name__ == '__main__':
         # Clip it by what is on screen instead, like a video with no audio.
         if transcript is not None and speech_is_sparse(transcript, duration):
             n_words = sum(len((sg.get("text") or "").split()) for sg in transcript["segments"])
-            print(f"🔇 Only {n_words} word(s) of speech in {duration:.0f}s — "
-                  f"switching to visual analysis.")
+            if not llm_backend.clipforge():
+                print(f"🔇 Only {n_words} word(s) of speech in {duration:.0f}s — "
+                      f"switching to visual analysis.")
             transcript = None
 
         # 4. Gemini Analysis (transcript-driven, or vision for silent videos)
@@ -4526,7 +4556,8 @@ if __name__ == '__main__':
                 start = clip['start']
                 end = clip['end']
                 print(f"\n🎬 Processing Clip {i+1}: {start}s - {end}s")
-                print(f"   Title: {clip.get('video_title_for_youtube_short', 'No Title')}")
+                if not llm_backend.clipforge():
+                    print(f"   Title: {clip.get('video_title_for_youtube_short', 'No Title')}")
 
                 clip_filename = f"{video_title}_clip_{i+1}.mp4"
                 clip_temp_path = os.path.join(output_dir, f"temp_{clip_filename}")
