@@ -58,7 +58,7 @@ function NewProject({ onCreated }) {
               }}/>
             {file ? <FileVideo2 className="text-brass"/> : <Upload className="text-brass"/>}
             <strong className="truncate max-w-full font-medium text-ink">{file?.name || 'Drop a video here or browse files'}</strong>
-            <span className="text-muted text-xs">{file ? (file.size / 1048576).toFixed(1) + ' MB · Click to replace' : 'Original recording with audio'}</span>
+            <span className="text-muted text-xs">{file ? (file.size / 1048576).toFixed(1) + ' MB · Click to replace' : 'With audio · 45 seconds minimum · 2 GB maximum'}</span>
           </label>
           <label className="block">Project name
             <input required name="project_name" pattern=".*\S.*" maxLength={120} className="input-field mt-2" placeholder="e.g. Studio interview, episode 12"/>

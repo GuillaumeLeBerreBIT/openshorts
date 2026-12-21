@@ -68,3 +68,9 @@ README.md
 
 # Rust build output
 osrender/target/
+
+# Private recordings, job metadata and local builds
+uploads/
+output/
+.clipforge/
+dashboard/dist/

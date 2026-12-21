@@ -5662,6 +5662,12 @@ def _finish_job(job_id, returncode, output_dir):
                 if missing:
                     jobs[job_id]['logs'].append(
                         f"⚠️ {missing} of {len(clips)} clips failed to render.")
+                if os.getenv("CLIPFORGE") == "1":
+                    # The editor addresses the original metadata slots even after a partial render.
+                    for clip in clips:
+                        if not clip.get('video_url'):
+                            clip['deleted'] = True
+                    rendered = clips
                 jobs[job_id]['result'] = {'clips': rendered, 'cost_analysis': cost_analysis}
         else:
             jobs[job_id]['status'] = 'failed'
@@ -7809,16 +7815,22 @@ async def download_all_clips(job_id: str, request: Request):
     if not files:
         raise HTTPException(status_code=404, detail="No clip files found for this job")
 
+    entries = [(path, f"clip_{i + 1:02d}_{os.path.basename(path)}") for i, path in files]
+    return await _zip_clips(entries, f"openshorts_clips_{job_id[:8]}.zip", output_dir)
+
+
+async def _zip_clips(entries, archive_name, output_dir=None):
+    import tempfile
     # One file per request: two downloads of the same job in the same second
     # used to share a timestamped name, so the second truncated the ZIP the
     # first was still streaming and the first cleanup deleted it under the second.
-    zip_path = os.path.join(output_dir, f"clips_{uuid.uuid4().hex}.zip")
+    zip_path = os.path.join(output_dir or tempfile.gettempdir(), f"clips_{uuid.uuid4().hex}.zip")
 
     def build_zip():
         # Videos are already compressed; store instead of deflate for speed.
         with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_STORED) as zf:
-            for i, path in files:
-                zf.write(path, arcname=f"clip_{i + 1:02d}_{os.path.basename(path)}")
+            for path, name in entries:
+                zf.write(path, arcname=name)
 
     def remove_zip():
         with suppress(FileNotFoundError):
@@ -7844,7 +7856,7 @@ async def download_all_clips(job_id: str, request: Request):
     return FileResponse(
         zip_path,
         media_type="application/zip",
-        filename=f"openshorts_clips_{job_id[:8]}.zip",
+        filename=archive_name,
         background=BackgroundTask(remove_zip),
     )
 
@@ -12531,3 +12543,7 @@ async def saasshorts_voices(
         ],
         "source": "defaults",
     }
+
+if os.getenv("CLIPFORGE") == "1" and not BILLING_ENABLED:
+    import clipforge_library
+    clipforge_library.install(app, sys.modules[__name__])

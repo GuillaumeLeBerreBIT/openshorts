@@ -516,7 +516,7 @@ def plan_hook_overlay(text, video_width, video_height, stem="clip", position="au
         overlay_y = int(video_height * 0.70)
     else:
         overlay_y = int(video_height * 0.20)
-    print(f"🎬 Overlaying hook: '{text}' at {overlay_x},{overlay_y}")
+    print(f"🎬 Overlaying hook at {overlay_x},{overlay_y}")
     return {
         "img_path": img_path,
         "x": overlay_x,
@@ -614,7 +614,7 @@ def add_hook_to_video(video_path, text, output_path, position="top", font_scale=
              overlay_y = int(video_height * 0.20)
         
         # 4. FFmpeg Command
-        print(f"🎬 Overlaying hook: '{text}' at {overlay_x},{overlay_y}")
+        print(f"🎬 Overlaying hook at {overlay_x},{overlay_y}")
         
         overlay = _overlay_graph(overlay_x, overlay_y, duration)
         tail = _encode_tail()

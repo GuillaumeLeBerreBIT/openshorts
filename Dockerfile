@@ -79,8 +79,8 @@ RUN --mount=type=cache,id=openshorts-cargo-reg,target=/usr/local/cargo/registry,
       && cp target/release/osrender /out/; \
     fi
 
-# Final stage
-FROM python:3.11-slim@sha256:65bd3d9f1d7fa268dd1909973ba7eb4bdf41f6dcf2cfbe76ba9528b170f3fd79
+# Shared CPU runtime
+FROM python:3.11-slim@sha256:65bd3d9f1d7fa268dd1909973ba7eb4bdf41f6dcf2cfbe76ba9528b170f3fd79 AS media-base
 
 WORKDIR /app
 
@@ -105,6 +105,36 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-noto-color-emoji \
     && rm -rf /var/lib/apt/lists/*
 
+# Personal profile builds just the dashboard entry and the CPU renderer.
+FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS clipforge-ui
+WORKDIR /ui
+COPY dashboard/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY dashboard/ ./
+RUN VITE_CLIPFORGE=1 npm run build
+
+FROM media-base AS clipforge
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/app/bin:/opt/venv/bin:$PATH" FFMPEG_THREADS=2 PYTHONUNBUFFERED=1 HOME=/app
+# The upstream CPU lock has a withdrawn PyAV build with an audio decoder bug.
+RUN pip install --no-deps --no-cache-dir av==18.1.1 \
+    && groupadd -r studio && useradd -r -g studio -d /app studio \
+    && mkdir -p uploads output && chown studio:studio /app uploads output
+COPY fonts/ /app/fonts/
+RUN mkdir -p /usr/local/share/fonts/openshorts \
+    && cp fonts/*.ttf /usr/local/share/fonts/openshorts/ \
+    && cp fonts/openshorts-fontmap.conf /etc/fonts/conf.d/60-openshorts.conf \
+    && fc-cache -f
+COPY bin/ bin/
+COPY assets/ assets/
+COPY *.py ./
+COPY --from=clipforge-ui /ui/dist/ dashboard/dist/
+USER studio
+HEALTHCHECK --interval=4s --timeout=3s --retries=20 CMD curl -fsS http://127.0.0.1:8000/health/ready || exit 1
+CMD ["python", "serve.py"]
+
+# Original OpenShorts runtime
+FROM media-base
 # Node.js 22 from NodeSource: Debian's nodejs package is Node 20, which no
 # longer gets security fixes. The bgutil token provider below runs on it.
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
