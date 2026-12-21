@@ -3480,6 +3480,21 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
         if len(groups) > 1:
             shorts.sort(key=lambda s: float(s.get("start") or 0))
 
+        def usable(shorts):
+            if not llm_backend.clipforge():
+                return shorts
+            # Small models can invent timestamps. Discard impossible ranges
+            # before they displace a valid pick, and give word snapping an
+            # in-bounds fallback even when the last word is far from the cut.
+            shorts = [s for s in shorts if 0 <= s["start"] < video_duration
+                      and s["start"] < s["end"] and math.isfinite(s["end"])]
+            for s in shorts:
+                s["start"] = min(s["start"], max(0, video_duration - min_secs))
+                s["end"] = min(video_duration, s["start"] + max_secs,
+                               max(s["end"], s["start"] + min_secs))
+            return shorts
+
+        shorts = usable(shorts)
         # The floor lived only in the prompt, and a prompt is not a contract:
         # the model regularly returned half of it and the job shipped that.
         # The windows it passed over are the cheap second chance — they are
@@ -3497,21 +3512,11 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
                     client, model_name, spare,
                     _detail_prompt_for(missing, max(missing, len(spare))),
                     gemini_worker.DetailResponse, "shorts", costs, "detail-floor")
+                extra = usable(extra)
                 if extra:
                     shorts = sorted(shorts + extra,
                                     key=lambda s: float(s.get("start") or 0))
                     print(f"   Recovered {len(extra)} clip(s) from them.")
-
-        if llm_backend.clipforge():
-            # Small models can invent timestamps. Discard impossible ranges
-            # before they displace a valid pick, and give word snapping an
-            # in-bounds fallback even when the last word is far from the cut.
-            shorts = [s for s in shorts if 0 <= s["start"] < video_duration
-                      and s["start"] < s["end"] and math.isfinite(s["end"])]
-            for s in shorts:
-                s["start"] = min(s["start"], max(0, video_duration - min_secs))
-                s["end"] = min(video_duration, s["start"] + max_secs,
-                               max(s["end"], s["start"] + min_secs))
 
         if len(shorts) > max_clips:
             # By score, never by position: the results arrive in transcript
@@ -3528,13 +3533,20 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
             # 0.4-0.5 s on 8 talks, 21-sep-2026, so the snap reaches it).
             s["proposed"] = [s.get("start", 0), s.get("end", 0)]
             ns, ne = snap_clip_to_words(s.get("start", 0), s.get("end", 0), words, video_duration,
-                                        min_duration=min_secs, max_duration=max_secs)
+                                        min_duration=min_secs, max_duration=max_secs,
+                                        prefer_sentences=llm_backend.clipforge())
             s["start"], s["end"] = ns, ne
         deduped = dedupe_overlapping(shorts)
         if len(deduped) < len(shorts):
             print(f"   Dropped {len(shorts) - len(deduped)} clip(s) overlapping a "
                   f"better-scored one.")
             shorts = deduped
+
+        if llm_backend.clipforge():
+            for clip in shorts:
+                for key in ("viral_hook_text", "video_title_for_youtube_short"):
+                    clip[key] = hook_grounding.local_excerpt(
+                        transcript_result, clip["start"], clip["end"], clip.get(key))
 
         # Aggregate cost across both passes.
         cost_analysis = None
@@ -3847,7 +3859,7 @@ if __name__ == '__main__':
                              "(light_source.py) into the job directory --output, and exit.")
 
     args = parser.parse_args()
-    if llm_backend.clipforge():
+    if os.getenv("CLIPFORGE") == "1":
         # Optional layout, subtitle and hook analysis all consult this key.
         os.environ["GEMINI_API_KEY"] = ""
         if args.url or args.fetch_windows:

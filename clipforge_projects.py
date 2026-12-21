@@ -105,3 +105,19 @@ def source(record, uploads):
 OPTIONS = ("CLIP_TARGET_MIN", "CLIP_TARGET_MAX", "CLIP_MIN_SECONDS", "CLIP_MAX_SECONDS",
            "AUTO_HOOK", "AUTO_HOOK_STYLE", "AUTO_CAPTIONS")
 INTERRUPTED = "Processing was interrupted. Retry this project to continue."
+
+
+def export_sizes(result, directory):
+    """Describe only current renders, leaving the live job and its recipes alone."""
+    if not result or not result.get("clips"):
+        return result
+    clips = []
+    for clip in result["clips"]:
+        item = clip.copy()
+        if clip.get("video_url") and not clip.get("deleted"):
+            try:
+                item["bytes"] = os.path.getsize(os.path.join(directory, os.path.basename(clip["video_url"])))
+            except OSError:
+                pass
+        clips.append(item)
+    return {**result, "clips": clips}

@@ -266,7 +266,7 @@ def perform_recut(*, input_path, segments, output_dir, clean_name,
                   reframe=False, output_format="auto", watermark=False,
                   captions_transcript=None, force_strategy=None,
                   crop_overrides=None, runner=None, renderer=None,
-                  watermarker=None, captioner=None, subtitle_band=None):
+                  watermarker=None, captioner=None, subtitle_band=None, hook=None):
     """Render a recut clip. Returns (served_filename, clean_filename).
 
     - ``input_path``/``segments``: the file to cut from and the times ON THAT
@@ -326,6 +326,21 @@ def perform_recut(*, input_path, segments, output_dir, clean_name,
             (watermarker or _main_attr("apply_watermark"))(out_path)
 
         served_name = out_name
+        if hook and hook.get("text"):
+            # Preserve the clean recut for later changes. Captions always go last.
+            from hooks import add_hook_to_video
+            import layout_ranges
+            served_name = f"hooked_{int(time.time())}_{out_name}"
+            hooked_path = os.path.join(output_dir, served_name)
+            add_hook_to_video(
+                out_path, hook["text"], hooked_path,
+                position=hook.get("position") or "auto", style=hook.get("style") or "pill",
+                font=hook.get("font"), duration=hook.get("duration_seconds"),
+                font_scale={"S": 0.8, "L": 1.3}.get(hook.get("size"), 1.0),
+                has_captions=bool(captions_transcript), layout_ranges=layout_ranges.read(out_path))
+            if os.path.exists(layout_ranges.sidecar_path(out_path)):
+                shutil.copyfile(layout_ranges.sidecar_path(out_path), layout_ranges.sidecar_path(hooked_path))
+            out_path = hooked_path
         if captions_transcript and captions_transcript.get("segments"):
             caption = captioner or _main_attr("auto_caption_clip")
             captioned = caption(out_path, captions_transcript,

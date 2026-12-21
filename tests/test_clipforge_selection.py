@@ -161,3 +161,28 @@ def test_picker_reports_missing_local_model_without_leaking_transcript(
     with pytest.raises(RuntimeError, match="Ollama.*installed") as error:
         main.get_viral_clips(transcript, 45)
     assert "unpublished" not in str(error.value) + capsys.readouterr().out
+
+
+def test_suggested_hook_quotes_only_selected_words():
+    from hook_grounding import local_excerpt
+    transcript = {"segments": [{"words": [
+        {"word": "Composting.", "start": 0, "end": 1},
+        {"word": "Water", "start": 1, "end": 2},
+        {"word": "deeply", "start": 2, "end": 3},
+        {"word": "once", "start": 3, "end": 4},
+        {"word": "a", "start": 4, "end": 5},
+        {"word": "week.", "start": 5, "end": 6},
+        {"word": "Tomatoes.", "start": 6, "end": 7},
+    ]}]}
+    assert local_excerpt(transcript, 1, 6, "Try composting!") == "Water deeply once a week."
+    assert local_excerpt(transcript, 1, 6, "once a week") == "once a week"
+
+
+def test_local_cut_prefers_complete_sentences_within_duration_limits():
+    from clip_selection import snap_clip_to_words
+    words = [{"w": text, "s": start, "e": end} for text, start, end in [
+        ("Intro.", 0, 2), ("A", 2, 3), ("story", 3, 5), ("begins.", 5, 6),
+        ("It", 6, 8), ("ends.", 8, 12), ("More", 12, 14), ("later.", 14, 17)
+    ]]
+    assert snap_clip_to_words(3, 14, words, 17, min_duration=9, max_duration=12,
+                              prefer_sentences=True) == (2, 12)

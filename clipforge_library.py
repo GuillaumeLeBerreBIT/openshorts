@@ -61,12 +61,11 @@ def install(api, engine):
 
     def open_project(job_id):
         folder = Path(engine.OUTPUT_DIR) / job_id
-        record = folder / ".clipforge.json"
+        project = engine.projects.read(str(folder))
         metadata = next(folder.glob("*_metadata.json"), None)
         job = engine.jobs.get(job_id)
-        if not record.is_file() or not metadata or not job or job["status"] != "completed":
+        if not project or not metadata or not job or job["status"] != "completed":
             raise HTTPException(404, "Completed project not found.")
-        project = json.loads(record.read_text())
         return project, metadata, engine._mem_clips(job)
 
     def locate(job_id, clips, index):
@@ -108,10 +107,13 @@ def install(api, engine):
             if change.get("deleted"):
                 # Keep the slot to preserve EDL indices. Only remove that slot's renders.
                 suffix = metadata.name.removesuffix("_metadata.json") + f"_clip_{index+1}.mp4"
+                for recipe in metadata.parent.glob(".hookrecipe_hooked_*_" + suffix + ".*"):
+                    recipe.unlink(missing_ok=True)
                 for path in metadata.parent.iterdir():
                     if (path.name.endswith(suffix)
                             and engine._CLIP_CHAIN_PREFIXES.fullmatch(path.name[:-len(suffix)])):
                         path.unlink(missing_ok=True)
+                        Path(str(path) + ".layout.json").unlink(missing_ok=True)
                 (metadata.parent / f"temp_preview_{index}.mp4").unlink(missing_ok=True)
             return {"success": True}
 

@@ -44,7 +44,7 @@ function NewProject({ onCreated }) {
 
   return (
     <form onSubmit={submit} className="text-sm" onChange={() => setSubmission(crypto.randomUUID())}>
-      <h1 className="text-4xl sm:text-5xl font-display text-ink mb-6">New project</h1>
+      <h1 className="text-2xl font-display lowercase text-ink mb-6">New project</h1>
       <fieldset disabled={pending} className="card grid md:grid-cols-[1.15fr_1fr] min-w-0">
         <div className="p-5 sm:p-7 space-y-5 min-w-0">
           <h2 className="flex items-center gap-2 font-semibold text-base text-ink"><Film className="text-brass" size={18}/>Source video</h2>
@@ -101,10 +101,10 @@ function NewProject({ onCreated }) {
             <input required type="checkbox" name="acknowledged" value="true" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="size-4 shrink-0 mt-0.5 accent-brass"/>
             I confirm I have the rights to upload, process, edit and export this video. I’m responsible for complying with copyright law and applicable platform terms.
           </label>
-          <button type="submit" className="btn-primary normal-case w-full sm:w-auto" disabled={!confirmed || !file || pending}>
+          <button type="submit" className="btn-primary w-full sm:w-auto" disabled={!confirmed || !file || pending}>
             {pending ? 'Uploading…' : 'Generate clips'}<ArrowRight size={16}/>
           </button>
-          {error && <p role="alert" className="text-red-300 w-full">{error}</p>}
+          {error && <p role="alert" className="text-danger w-full">{error}</p>}
         </div>
       </fieldset>
     </form>
@@ -123,7 +123,7 @@ function JobState({ status }) {
 function ProjectHistory({ projects }) {
   return (
     <section>
-      <h2 id="projects" tabIndex={-1} className="text-3xl font-display text-ink border-b border-rule pb-3">Projects</h2>
+      <h2 id="projects" tabIndex={-1} className="text-2xl lowercase font-display text-ink border-b border-rule pb-3">Projects</h2>
       {!projects ? <p role="status" className="py-4 text-muted">Loading projects…</p>
         : !projects.length && <p className="py-4 text-muted text-sm">Your recordings and generated clips will appear here.</p>}
       {projects?.map(item => (
@@ -185,7 +185,7 @@ function Project({ project, data, onRefresh }) {
     <section className="space-y-6 [overflow-wrap:anywhere]">
       <a className="inline-flex items-center gap-2 text-sm hover:text-brass" href="#"><ArrowLeft size={16}/>All projects</a>
       <div className="flex items-center gap-4 flex-wrap">
-        <h1 className="font-display text-4xl sm:text-5xl text-ink">{project.project_name}</h1>
+        <h1 className="font-display text-2xl text-ink">{project.project_name}</h1>
         <JobState status={data.status}/>
       </div>
       <div className="flex gap-x-6 gap-y-2 flex-wrap text-sm text-muted">
@@ -206,18 +206,18 @@ function Project({ project, data, onRefresh }) {
         </dl>
       </details>
       {data.status === 'failed' && <div className="card p-6 space-y-4">
-        <p role="alert" className="text-red-300">{project.error || data.error || 'Processing failed. Check your local Whisper and Ollama setup before retrying.'}</p>
-        <button disabled={pending} className="btn-primary normal-case" onClick={() => changeProject(false)}><RefreshCw size={16}/>Retry</button>
+        <p role="alert" className="text-danger">{project.error || data.error || 'Processing failed. Check your local Whisper and Ollama setup before retrying.'}</p>
+        <button disabled={pending} className="btn-primary" onClick={() => changeProject(false)}><RefreshCw size={16}/>Retry</button>
       </div>}
       {active(data.status) && <Processing data={data}/>}
       {data.status === 'completed' && (result?.clips?.length
         ? <ClipReview key={jobId} project={project} clips={result.clips} onRefresh={onRefresh}/>
         : <p>No clips in this project.</p>)}
       {!active(data.status) && <div className="border-t border-rule pt-5">
-        <button disabled={pending} className="btn-danger normal-case text-red-300" onClick={() => changeProject(true)}>
+        <button disabled={pending} className="btn-danger text-danger" onClick={() => changeProject(true)}>
           <Trash2 size={16}/>Delete project
         </button>
-        {error && <p role="alert" className="text-red-300 mt-3">{error}</p>}
+        {error && <p role="alert" className="text-danger mt-3">{error}</p>}
       </div>}
     </section>
   )
@@ -286,8 +286,8 @@ export default function ClipForge() {
         </div>
       </header>
       <main className="max-w-6xl mx-auto px-4 py-8 sm:py-10 space-y-10">
-        {error && <div role="alert" className="flex items-center gap-4 flex-wrap text-red-300">
-          {error}<button onClick={refresh} className="btn-ghost normal-case"><RefreshCw size={16}/>Refresh</button>
+        {error && <div role="alert" className="flex items-center gap-4 flex-wrap text-danger">
+          {error}<button onClick={refresh} className="btn-ghost"><RefreshCw size={16}/>Refresh</button>
         </div>}
         {jobId ? (data && project
           ? <Project key={jobId} project={project} data={data} onRefresh={refresh}/>

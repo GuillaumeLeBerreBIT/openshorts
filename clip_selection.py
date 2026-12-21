@@ -456,7 +456,8 @@ def dedupe_overlapping(shorts, ratio=0.25):
 
 def snap_clip_to_words(start, end, words, video_duration,
                        min_duration=15.0, max_duration=60.0,
-                       search_window=1.5, max_lead=0.35, max_tail=0.45):
+                       search_window=1.5, max_lead=0.35, max_tail=0.45,
+                       prefer_sentences=False):
     """
     Snap Gemini-proposed clip boundaries onto real word boundaries plus a bit
     of the surrounding silence. LLMs are bad at millisecond arithmetic; the
@@ -473,6 +474,19 @@ def snap_clip_to_words(start, end, words, video_duration,
 
     starts = [float(w.get("s", 0)) for w in words]
     ends = [float(w.get("e", 0)) for w in words]
+
+    if prefer_sentences:
+        # Keep the selected moment, moving either edge by at most four seconds.
+        # If both cuts cannot fit, use the usual word-level snap below.
+        stops = [i for i, word in enumerate(words)
+                 if str(word.get("w", "")).strip().endswith((".", "!", "?", "。", "！", "？"))]
+        openings = [starts[0]] + [starts[i + 1] for i in stops if i + 1 < len(words)]
+        near_starts = [s for s in openings if s >= 0 and abs(s - start) <= 4]
+        near_ends = [ends[i] for i in stops if ends[i] <= video_duration and abs(ends[i] - end) <= 4]
+        pairs = [(s, e) for s in near_starts for e in near_ends if min_duration <= e - s <= max_duration]
+        if pairs:
+            s, e = min(pairs, key=lambda pair: abs(pair[0] - start) + abs(pair[1] - end))
+            return round(s, 3), round(e, 3)
 
     # START: snap to the nearest word start, then lead into the silence before it.
     new_start = float(start)

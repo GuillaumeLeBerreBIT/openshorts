@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Optional
 
 SCREEN_LAYOUTS = {"screencast", "wide", "inset"}
@@ -77,6 +78,19 @@ def clip_words(transcript, start, end) -> str:
         elif seg.get("end", 0) > start and seg.get("start", 0) < end:
             out.append(seg.get("text", ""))
     return " ".join(t.strip() for t in out if t and t.strip())
+
+
+def local_excerpt(transcript, start, end, suggestion):
+    """Use a short quote from this cut even if a small model mixed up windows."""
+    spoken = clip_words(transcript, start, end)
+    proposal = (suggestion or "").strip()
+    if proposal and len(proposal) <= 80 and re.search(
+            r"(?<!\w)" + re.escape(proposal) + r"(?!\w)", spoken, re.I):
+        return proposal
+    sentences = re.split(r"(?<=[.!?。！？])\s+", spoken)
+    line = next((s for s in sentences if 4 <= len(s.split()) <= 10), spoken)
+    quote = " ".join(line.split()[:10])[:78]
+    return quote + ("…" if len(quote) < len(line) else "")
 
 
 def sample_times(ranges, clip_duration, n=None):

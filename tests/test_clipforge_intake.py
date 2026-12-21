@@ -130,3 +130,10 @@ def test_project_endpoints_are_private_and_reject_url_payloads(client, monkeypat
     assert "upload" in response.json()["detail"].lower()
     monkeypatch.delenv("CLIPFORGE")
     assert client.get(PROJECTS).status_code == 404
+
+
+def test_oversized_upload_is_rejected_without_leaving_a_project(client, monkeypatch):
+    monkeypatch.setattr(app, "MAX_FILE_SIZE_MB", 1)
+    response = submit(client, declaration(), content=b"a" * (1024 * 1024 + 1))
+    assert response.status_code == 413
+    assert client.get(PROJECTS).json() == []

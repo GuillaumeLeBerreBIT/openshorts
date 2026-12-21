@@ -159,6 +159,9 @@ for _stream in (sys.stdout, sys.stderr):
 # self-hosted BYOK app does today (no extra dependencies required).
 BILLING_ENABLED = os.environ.get("BILLING_ENABLED", "").lower() in ("1", "true", "yes")
 
+if BILLING_ENABLED and projects.enabled():
+    raise RuntimeError("ClipForge is single-user. Disable BILLING_ENABLED before startup.")
+
 # Job/file retention (issue #46). Self-host defaults to 24h: the 1h sweep kept
 # deleting finished projects under users who never touched their env, and the
 # OUTPUT_MAX_GB / UPLOADS_MAX_GB caps below already bound the disk. Cloud keeps
@@ -2131,6 +2134,10 @@ def _recover_jobs_from_disk():
                     clip['video_url'] = (
                         f"/videos/{job_id}/"
                         f"{_canonical_clip_file(job_path, base_name, i)}")
+                if projects.enabled():
+                    filename = os.path.basename(clip["video_url"])
+                    if clip.get("deleted") or not os.path.isfile(os.path.join(job_path, filename)):
+                        clip.update(deleted=True, video_url="")
             owner = None
             owner_path = os.path.join(job_path, ".owner")
             if os.path.exists(owner_path):
@@ -5701,7 +5708,7 @@ def _finish_job(job_id, returncode, output_dir):
                 if missing:
                     jobs[job_id]['logs'].append(
                         f"⚠️ {missing} of {len(clips)} clips failed to render.")
-                if os.getenv("CLIPFORGE") == "1":
+                if projects.enabled():
                     # The editor addresses the original metadata slots even after a partial render.
                     for clip in clips:
                         if not clip.get('video_url'):
@@ -7714,12 +7721,15 @@ async def get_status(job_id: str, request: Request):
 
     await _assert_job_owner(request, job)
     _logs_view = _visible_logs_timed(job['logs'])
+    result = _with_download_urls(job.get('result'))
+    if projects.enabled() and job.get("status") == "completed":
+        result = projects.export_sizes(result, os.path.join(OUTPUT_DIR, job_id))
     return {
         "status": _presented_status(job_id, job),
         "logs": _logs_view[0],
         # When each line arrived (epoch seconds, parallel to "logs"), or None.
         "log_times": _logs_view[1],
-        "result": _with_download_urls(job.get('result')),
+        "result": result,
         # Position in line and a rough wait while the job is still queued.
         "queue": queue_snapshot(job_id),
         # Set when only the first part of the source was clipped (quota wall
@@ -8803,6 +8813,7 @@ async def _rerender_locked(req: RerenderRequest, request: Request, job):
                     segments, canonical_range['start'], canonical_range['end']),
                 output_dir=output_dir, clean_name=clean_name,
                 reframe=False, captions_transcript=v_transcript,
+                hook=clip.get("auto_hook") if projects.enabled() else None,
                 captioner=_recut_captioner(clip))
         return recut.perform_recut(
             input_path=render_source, segments=render_segments,
@@ -8810,6 +8821,7 @@ async def _rerender_locked(req: RerenderRequest, request: Request, job):
             reframe=True, output_format=data.get('output_format', 'auto'),
             force_strategy=force_strategy,
             captions_transcript=v_transcript,
+            hook=clip.get("auto_hook") if projects.enabled() else None,
             captioner=_recut_captioner(clip),
             # Trim the source's own subtitles only when ours go back on.
             subtitle_band=(data.get('source_subtitle_band')
@@ -9451,6 +9463,7 @@ async def _reframe_locked(req: ReframeRequest, request: Request, job, overrides)
             force_strategy=force_strategy,
             crop_overrides=overrides,
             captions_transcript=v_transcript,
+            hook=clip.get("auto_hook") if projects.enabled() else None,
             captioner=_recut_captioner(clip),
             # Trim the source's own subtitles only when ours go back on.
             subtitle_band=(data.get('source_subtitle_band')
@@ -9720,7 +9733,21 @@ async def generate_effects_config(
         raise _failed(e, "/api/effects/generate")
 
 
+def _serialize_local_edit(action):
+    """Use the same lock as recut, rename and delete during metadata writes."""
+    from functools import wraps
+
+    @wraps(action)
+    async def edit(req, request):
+        if not projects.enabled():
+            return await action(req, request)
+        async with _rerender_locks.setdefault(req.job_id, asyncio.Lock()):
+            return await action(req, request)
+    return edit
+
+
 @app.post("/api/subtitle")
+@_serialize_local_edit
 async def add_subtitles(req: SubtitleRequest, request: Request):
     if req.preset:
         preset = CAPTION_PRESETS.get(req.preset.strip().lower())
@@ -9957,6 +9984,7 @@ class RemoveSubtitlesRequest(BaseModel):
 
 
 @app.post("/api/subtitle/remove")
+@_serialize_local_edit
 async def remove_subtitles(req: RemoveSubtitlesRequest, request: Request):
     """Point a clip back at its un-captioned original.
 
@@ -10031,6 +10059,7 @@ class HookRequest(BaseModel):
     remove: Optional[bool] = False  # strip the burned hook instead of adding one
 
 @app.post("/api/hook")
+@_serialize_local_edit
 async def add_hook(req: HookRequest, request: Request):
     await require_managed_entitlement(request)
     await _ensure_job_files(req.job_id, request)
@@ -10137,7 +10166,7 @@ async def add_hook(req: HookRequest, request: Request):
     else:
         clip_data['auto_hook'] = {
             "text": req.text, "style": req.style, "font": req.font, "position": req.position,
-            "duration_seconds": req.duration_seconds,
+            "duration_seconds": req.duration_seconds, "size": req.size,
         }
 
     # Update Persistence (Same logic as subtitles)
@@ -12699,6 +12728,6 @@ async def saasshorts_voices(
         "source": "defaults",
     }
 
-if os.getenv("CLIPFORGE") == "1" and not BILLING_ENABLED:
+if projects.enabled():
     import clipforge_library
     clipforge_library.install(app, sys.modules[__name__])

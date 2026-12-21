@@ -123,3 +123,21 @@ test('keyboard users can jump to saved projects and recover an interrupted job',
   await page.getByText('Processing was interrupted.').waitFor()
   assert(await page.getByRole('button', { name: 'Retry' }).isEnabled())
 })
+
+test('review opens the burned hook as editable text and exports selected clips', async t => {
+  const job = { job_id: 'episode', project_name: 'Episode 5', status: 'completed', created_at: 1700000000 }
+  const page = await studio(t, [job])
+  await page.route("**/videos/episode/first.mp4", route => route.fulfill({ status: 204 }))
+  const clip = { start: 0, end: 15, predicted_score: 9, video_url: '/videos/episode/first.mp4',
+    video_title_for_youtube_short: 'A new garden', auto_hook: { text: 'Start with the soil' } }
+  await page.route('**/api/status/episode', route => route.fulfill({
+    json: { ...job, result: { clips: [clip, { deleted: true }] } },
+  }))
+  await page.getByRole('link', { name: /Episode 5/ }).click()
+  await page.getByText('Model estimate 9/100').waitFor()
+  await page.getByRole('button', { name: /select all/i }).click()
+  assert.equal(await page.getByRole('link', { name: /download zip/i }).getAttribute('href'),
+    '/api/clipforge/projects/episode/export?indices=0')
+  await page.getByRole('button', { name: /^hook$/i }).click()
+  assert.equal(await page.getByPlaceholder(/Enter text/).inputValue(), 'Start with the soil')
+})

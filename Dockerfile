@@ -127,6 +127,9 @@ RUN mkdir -p /usr/local/share/fonts/openshorts \
     && fc-cache -f
 COPY bin/ bin/
 COPY assets/ assets/
+# The upstream self-host engine imports queue_mode, scopes and owner_cache.
+COPY cloud/ cloud/
+COPY LICENSE NOTICE ./
 COPY *.py ./
 COPY --from=clipforge-ui /ui/dist/ dashboard/dist/
 USER studio
