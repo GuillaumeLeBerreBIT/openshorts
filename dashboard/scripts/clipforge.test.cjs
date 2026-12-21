@@ -1,0 +1,125 @@
+// Run with Playwright available and VITE_CLIPFORGE=1 npm run build in dashboard.
+// API responses are fixtures at the browser boundary. No worker or real media needed.
+const { test, before, after } = require('node:test')
+const { strict: assert } = require('node:assert')
+const { chromium } = require('playwright')
+
+let server, browser, url
+before(async () => {
+  const { preview } = await import('vite')
+  server = await preview({ preview: { host: '127.0.0.1', port: 4193 } })
+  url = server.resolvedUrls.local[0] + 'clipforge.html'
+  browser = await chromium.launch()
+})
+after(async () => {
+  await browser?.close()
+  server?.httpServer.close()
+})
+async function studio(t, projects = []) {
+  const page = await browser.newPage()
+  t.after(() => page.close())
+  page.setDefaultTimeout(3000)
+  await page.route('**/api/config', route => route.fulfill({ json: {} }))
+  await page.route('**/api/clipforge/projects', route => route.fulfill({ json: projects }))
+  await page.goto(url)
+  return page
+}
+
+test('the creator must authorise an upload and can correct rejected media', async t => {
+  const page = await studio(t)
+  const submit = page.getByRole('button', { name: 'Generate clips' })
+  await page.getByLabel('Source video').setInputFiles({
+    name: 'interview.mp4', mimeType: 'video/mp4', buffer: Buffer.from('invalid'),
+  })
+  await page.getByLabel('Project name').fill('Episode 1')
+  await page.getByLabel('Rights basis').selectOption('own')
+  assert(await submit.isDisabled())
+  await page.getByLabel(/I confirm/).check()
+  await page.route('**/api/process', route => route.fulfill({
+    status: 400, json: { detail: 'No audio track found.' },
+  }))
+  const request = page.waitForRequest('**/api/process')
+  await submit.click()
+  const upload = await request
+  const body = await new Response(upload.postDataBuffer(), {
+    headers: { 'Content-Type': upload.headers()['content-type'] },
+  }).formData()
+  assert.equal(body.get('project_name'), 'Episode 1')
+  assert.equal(body.get('acknowledged'), 'true')
+  assert.equal(body.get('output_format'), 'vertical')
+  assert.equal(body.get('file').name, 'interview.mp4')
+  await page.getByText('No audio track found.').waitFor()
+  assert(await submit.isEnabled())
+})
+
+test('a submitted project survives reload and reports actual clip progress on a phone', async t => {
+  const projects = []
+  const page = await studio(t, projects)
+  await page.setViewportSize({ width: 360, height: 780 })
+  const job = { job_id: 'episode', project_name: 'Episode 2', created_at: 1700000000, status: 'processing', rights_basis: 'own' }
+  await page.route('**/api/process', route => {
+    projects.push(job)
+    return route.fulfill({ json: job })
+  })
+  await page.route('**/api/status/episode', route => route.fulfill({
+    json: { status: 'processing', logs: ['Found 3 clips', 'Clip 1 ready'] },
+  }))
+  await page.getByLabel('Source video').setInputFiles({
+    name: 'interview.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video'),
+  })
+  await page.getByLabel('Project name').fill('Episode 2')
+  await page.getByLabel('Rights basis').selectOption('own')
+  await page.getByLabel(/I confirm/).check()
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+  assert(await fits())
+  await page.getByRole('button', { name: 'Generate clips' }).click()
+  await page.getByRole('heading', { name: 'Episode 2' }).waitFor()
+  await page.reload()
+  await page.getByText('1 of 3 clips ready').waitFor()
+  assert(await fits())
+})
+
+test('a failed project can be retried and deletion requires confirmation', async t => {
+  const job = {
+    job_id: 'episode', project_name: 'Episode 3', created_at: 1700000000, status: 'failed',
+    rights_basis: 'own', error: 'Start Ollama and try again.',
+  }
+  const projects = [job]
+  const page = await studio(t, projects)
+  await page.route('**/api/status/episode', route => route.fulfill({ json: { status: job.status } }))
+  await page.route('**/api/clipforge/projects/episode/retry', route => {
+    job.status = 'completed'
+    return route.fulfill({ json: job })
+  })
+  await page.route('**/api/clipforge/projects/episode', route => {
+    if (route.request().method() === 'DELETE') projects.pop()
+    return route.fulfill({ json: job })
+  })
+  await page.getByRole('link', { name: /Episode 3/ }).click()
+  await page.getByText(job.error).waitFor()
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByText('completed', { exact: true }).waitFor()
+  const remove = page.getByRole('button', { name: 'Delete project' })
+  page.once('dialog', d => d.dismiss())
+  await remove.click()
+  assert.equal(projects.length, 1)
+  page.once('dialog', d => d.accept())
+  await remove.click()
+  await page.getByText(/Your recordings and generated clips/).waitFor()
+  assert.equal(projects.length, 0)
+})
+
+test('keyboard users can jump to saved projects and recover an interrupted job', async t => {
+  const page = await studio(t, [{
+    job_id: 'episode', project_name: 'Episode 4', created_at: 1700000000, status: 'failed',
+    rights_basis: 'own', error: 'Processing was interrupted.',
+  }])
+  await page.route('**/api/status/episode', route => route.fulfill({ status: 404, json: { detail: 'Not found' } }))
+  const jump = page.getByRole('button', { name: 'Projects' })
+  await jump.focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await page.getByText('Processing was interrupted.').waitFor()
+  assert(await page.getByRole('button', { name: 'Retry' }).isEnabled())
+})
