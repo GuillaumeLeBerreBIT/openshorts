@@ -43,3 +43,4 @@ services:
 volumes:
   models:
     name: clipforge-models
+    external: true

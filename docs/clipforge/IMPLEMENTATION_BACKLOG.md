@@ -1,14 +1,16 @@
 # Implementation backlog
 
-[Specs and local tickets](../../.scratch/clipforge) · [Architecture](ARCHITECTURE.md)
+[Specs and local tickets](../../.scratch/clipforge) · [Architecture](ARCHITECTURE.md) · [Operations](OPERATIONS.md) · [Verification](TESTING.md) · [Decisions](DECISIONS.md)
 
 | Ticket | Spec | Blocked by | Status |
 |---|---|---|---|
-| [01 Local baseline](../../.scratch/clipforge/issues/01-local-baseline.md) | [S1](../../.scratch/clipforge/specs/S1.md) | None | in_progress |
-| [02 Authorised projects](../../.scratch/clipforge/issues/02-authorised-projects.md) | [S1](../../.scratch/clipforge/specs/S1.md) | 01 Local baseline | todo |
-| [03 Local selection](../../.scratch/clipforge/issues/03-local-selection.md) | [S2](../../.scratch/clipforge/specs/S2.md) | 01 Local baseline | todo |
-| [04 Project dashboard](../../.scratch/clipforge/issues/04-project-dashboard.md) | [S2](../../.scratch/clipforge/specs/S2.md) | 02 Authorised projects | todo |
-| [05 Editing and exports](../../.scratch/clipforge/issues/05-editing-and-exports.md) | [S3](../../.scratch/clipforge/specs/S3.md) | 04 Project dashboard | todo |
-| [06 Recovery](../../.scratch/clipforge/issues/06-recovery.md) | [S3](../../.scratch/clipforge/specs/S3.md) | 03 Local selection, 05 Editing and exports | todo |
+| [01 Local baseline](../../.scratch/clipforge/issues/01-local-baseline.md) | [S1](../../.scratch/clipforge/specs/S1.md) | None | done |
+| [02 Authorised projects](../../.scratch/clipforge/issues/02-authorised-projects.md) | [S1](../../.scratch/clipforge/specs/S1.md) | 01 Local baseline | done |
+| [03 Local selection](../../.scratch/clipforge/issues/03-local-selection.md) | [S2](../../.scratch/clipforge/specs/S2.md) | 01 Local baseline | done |
+| [04 Project dashboard](../../.scratch/clipforge/issues/04-project-dashboard.md) | [S2](../../.scratch/clipforge/specs/S2.md) | 02 Authorised projects | done |
+| [05 Editing and exports](../../.scratch/clipforge/issues/05-editing-and-exports.md) | [S3](../../.scratch/clipforge/specs/S3.md) | 04 Project dashboard | done |
+| [06 Recovery](../../.scratch/clipforge/issues/06-recovery.md) | [S3](../../.scratch/clipforge/specs/S3.md) | 03 Local selection, 05 Editing and exports | done |
 | [07 Optional publishing](../../.scratch/clipforge/issues/07-optional-publishing.md) | [S4](../../.scratch/clipforge/specs/S4.md) | 06 Recovery | deferred |
 | [08 Hosting assessment](../../.scratch/clipforge/issues/08-hosting-assessment.md) | [S4](../../.scratch/clipforge/specs/S4.md) | 06 Recovery | deferred |
+
+Tickets 01–06 cover the local app. Publishing and hosting stay deferred by choice. Each linked ticket contains its acceptance checklist.

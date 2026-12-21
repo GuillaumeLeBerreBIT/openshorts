@@ -2,7 +2,25 @@
 set -eu
 cd "$(dirname "$0")"
 umask 077
-compose() { docker compose -f compose.clipforge.yaml "$@"; }
+compose() { docker compose -p clipforge -f compose.clipforge.yaml "$@"; }
+
+if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+  echo "ClipForge needs Docker Desktop with Docker Compose installed." >&2
+  exit 1
+fi
+# Avoid sending the build context or starting jobs on a remote Docker host.
+endpoint=${DOCKER_HOST:-}
+if [ -n "${DOCKER_CONTEXT:-}" ] || [ -z "$endpoint" ]; then
+  endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+fi
+case "$endpoint" in
+  unix://*) ;;
+  *) echo "Select a local Docker Desktop context before running ClipForge." >&2; exit 1 ;;
+esac
+if ! docker info --format '{{.ServerVersion}}' >/dev/null 2>&1; then
+  echo "Start Docker Desktop, wait until the engine is running, then try again." >&2
+  exit 1
+fi
 
 case "${1:-start}" in
   stop) compose down; exit ;;
@@ -11,6 +29,9 @@ case "${1:-start}" in
   start|rebuild) ;;
   *) echo "Usage: ./clipforge [start|stop|status|logs|rebuild]" >&2; exit 2 ;;
 esac
+if [ "$(df -Pk . | awk 'END {print $4}')" -lt 10485760 ]; then
+  echo "Less than 10 GiB free. Leave space for models, uploads, edits and exports." >&2
+fi
 mkdir -p .clipforge/uploads .clipforge/output .cache/clipforge/whisper-base
 (
   cd .cache/clipforge
@@ -25,10 +46,13 @@ mkdir -p .clipforge/uploads .clipforge/output .cache/clipforge/whisper-base
     mv "$file.part" "$file"
   done < ../../bin/clipforge-models.sha256
 )
+docker volume create clipforge-models >/dev/null
 compose up -d --wait ollama
 if ! compose exec -T ollama ollama show qwen2.5:3b >/dev/null 2>&1; then
   compose exec -T ollama ollama pull qwen2.5:3b
 fi
 if [ "${1:-}" = rebuild ]; then compose build studio; fi
 compose up -d --wait studio
+curl --noproxy '*' -fsS --retry 3 http://127.0.0.1:5175/ -o /dev/null
 echo "ClipForge is ready at http://127.0.0.1:5175"
+echo "Close this terminal whenever you like. Run ./clipforge stop to shut down."

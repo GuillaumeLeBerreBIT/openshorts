@@ -1,0 +1,88 @@
+# Running ClipForge on your computer
+
+## Start and stop
+
+Start Docker Desktop and wait for its engine. On macOS, double-click **Start ClipForge.command** in the project folder. It opens [the studio](http://127.0.0.1:5175/) when ready. Double-click **Stop ClipForge.command** to shut it down. If Finder cannot run the shortcut, open Terminal in this folder and use the same commands as the shortcuts.
+
+```sh
+./clipforge          # start or reopen the services
+./clipforge status   # check both containers
+./clipforge logs     # follow recent output, Ctrl-C to leave
+./clipforge stop     # stop both services, keep the library and models
+```
+
+With the terminal launcher, open <http://127.0.0.1:5175/> yourself. Closing the terminal or tab leaves processing running. Wait for active renders before stopping. After restarting Docker or your computer, start ClipForge manually. Use this launcher alone. The upstream Compose setup in the original README also uses port 5175.
+
+## Requirements and storage
+
+* Use a local Docker engine with Compose v2 supporting `up --wait`, a POSIX shell, curl and shasum. The launcher checks for a Unix socket. No host Python, Node, FFmpeg, provider keys, database or .env file is required.
+* First setup needs internet for images, packages and model weights. Allow several minutes. Normal starts reuse cached files. An intentional rebuild or replacing missing files can require downloads again.
+* Tested on Apple Silicon with roughly 12 GiB available to Docker. Allow at least 20 GB free for installation, plus build cache and room for your footage and exports. These are planning estimates. Check host space with `df -h .` and Docker usage with `docker system df`.
+* The browser and API share a loopback port. Ollama uses the internal Docker network. This is a single-user app with no login. Other accounts or programs on the same machine could access it. Use a trusted computer and keep the port private. Avoid synced folders for sensitive media.
+
+## From recording to download
+
+1. Choose an authorised video with clear speech, at least 45 seconds long and up to 2 GiB. Keep your original separately. Give the project a name, choose the rights basis and confirm permission. Optional source details include creator, notes and a YouTube reference. A reference is stored locally and never supplies media.
+2. Start with two clips of 10–25 seconds on a short test recording. Adjust the prompt, captions and automatic hook as desired. The target count and length guide selection. Leave at least five seconds between the minimum and maximum.
+3. Choose **Generate clips**. The first job loads the models. You can reload or return from saved projects. Longer recordings can take considerable CPU time. One recording processes at a time.
+4. Read the transcript and play the clips. Check the speaker, wording, timing and framing yourself. Scores are estimates. Click a title to rename it. Use **Trim** to edit the boundaries and re-render, **Hook** for opening text and **Captions** for styling. Wait for edits to finish before downloading.
+5. Download one MP4 or select clips and download the ZIP. Removing a clip keeps the source and other clips. Deleting a project removes its local source, permission record and outputs. Neither action removes browser downloads or backups.
+
+## Files and backup
+
+The hidden `.clipforge/` folder holds private data. Use Command-Shift-period to see it in Finder. `uploads/` contains normalised recordings. Each `output/<job-id>/` contains a hidden project record, metadata, transcript data, editing files and renders. Keep both directories together. The library persists until you delete projects. Monitor usage with `du -sh .clipforge/*`.
+
+Model files in `.cache/clipforge/` and the Docker volume `clipforge-models` are replaceable. Docker resets can clear images and the model volume. Browser downloads live wherever you saved them.
+
+Run from the repository root. This creates a new backup in your home folder and compares its contents before starting again. Keep a second copy on a private disk for protection against disk failure.
+
+```sh
+(
+  set -eu
+  ./clipforge stop
+  saved=$(mktemp -d "$HOME/ClipForge-backup.XXXXXX")
+  echo "Backup folder is $saved"
+  cp -Rp .clipforge "$saved/library"
+  diff -qr .clipforge "$saved/library"
+  ./clipforge
+)
+```
+
+To restore, replace the example folder name with your backup path. Use only a trusted backup. The commands keep the current library in a separate folder in your home directory. If a copy or comparison fails, leave the app stopped and keep both copies.
+
+```sh
+(
+  set -eu
+  saved="$HOME/ClipForge-backup.REPLACE"
+  test -d "$saved/library/uploads" && test -d "$saved/library/output" || exit 1
+  ./clipforge stop
+  if test -d .clipforge; then
+    previous=$(mktemp -d "$HOME/ClipForge-previous.XXXXXX")
+    echo "Previous library is $previous/library"
+    mv .clipforge "$previous/library"
+  fi
+  cp -Rp "$saved/library" .clipforge
+  diff -qr .clipforge "$saved/library"
+  ./clipforge
+)
+```
+
+Open a saved project and play an export before retiring the previous copy. Never add media or backups to Git.
+
+## Troubleshooting
+
+| Symptom | Action |
+|---|---|
+| Docker unavailable or remote context rejected | Start Docker Desktop. Inspect `docker context ls` and choose the local Docker Desktop context. Clear any remote DOCKER_HOST and DOCKER_CONTEXT overrides in your shell. |
+| Port 5175 occupied | Check `docker ps` and `lsof -nP -iTCP:5175`. Stop the conflicting app if it is yours, then relaunch. |
+| Setup download or digest error | Check disk space and internet access, then rerun the launcher. Keep the checksum checks enabled. |
+| Project failed or interrupted | Read the project message and `./clipforge logs`. Check free space and Docker memory. Use Retry after fixing the cause. For unusable footage, start a new project with clear speech and a working audio track. |
+| Old UI after source changes | Run `./clipforge rebuild` and refresh the browser. Check both services with `./clipforge status`. |
+
+Logs may include file names and transcript details. Keep them private.
+
+## Updating the local fork
+
+Back up the library, record `git rev-parse HEAD` and check for uncommitted changes. Stop the app. Review updates in a separate local branch created from `codex/clipforge-local`. For upstream changes, use a reviewed copy of mutonby/openshorts and compare it with the [baseline](REPOSITORY_AUDIT.md). Check upload restrictions, persistence, the Docker build and licenses before merging. The launcher never pulls Git changes.
+
+Run `./clipforge rebuild` from the updated branch and repeat the [smoke test](TESTING.md). If an update fails, stop it, return to the known working branch, rebuild and restore the pre-update library if the files changed.

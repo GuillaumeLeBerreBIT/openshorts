@@ -4,8 +4,10 @@
 
 **Blocked by:** 02 Authorised projects
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Provide a responsive upload form with permission declaration and reference explanation
-- [ ] Restore real progress and project history on reload, surface errors and retry
-- [ ] Review clips, transcript and model estimates, confirm deletion
+- [x] Provide a responsive upload form with permission declaration and reference explanation
+- [x] Restore real progress and project history on reload, surface errors and retry
+- [x] Review clips, transcript and model estimates, confirm deletion
+
+[Verification and reproduction steps](../../../docs/clipforge/TESTING.md)

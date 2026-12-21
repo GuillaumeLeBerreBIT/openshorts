@@ -1,3 +1,25 @@
+# ClipForge · local studio
+
+Create vertical clips from your own recordings, review the transcript, edit the results and save MP4s or a ZIP. Processing runs on your computer with Docker Desktop, Faster Whisper, Ollama and FFmpeg.
+
+**On a Mac**, start Docker Desktop and double-click [Start ClipForge.command](Start%20ClipForge.command) in Finder. It opens [ClipForge](http://127.0.0.1:5175/) when ready. Double-click [Stop ClipForge.command](Stop%20ClipForge.command) to shut down. Your projects stay in `.clipforge/`.
+
+**From Terminal**, run these commands in this folder as needed.
+
+```sh
+./clipforge          # start, then open http://127.0.0.1:5175/
+./clipforge status   # check the services
+./clipforge stop     # shut down
+```
+
+The first run downloads images and models. No API key or account is required. Try a video with clear speech lasting at least 45 seconds. Select a rights basis, confirm permission and choose **Generate clips**. Links are optional references only.
+
+[Setup, troubleshooting and backup](docs/clipforge/OPERATIONS.md) · [Local tickets and specs](docs/clipforge/IMPLEMENTATION_BACKLOG.md) · [Verification](docs/clipforge/TESTING.md) · [Licenses](docs/clipforge/THIRD_PARTY_NOTICES.md)
+
+The original OpenShorts README follows. Its setup instructions start a separate product profile that also uses port 5175. Use the launcher above for ClipForge.
+
+---
+
 # OpenShorts.app
 
 **The open-source OpusClip alternative.** Turn long videos into viral 9:16 Shorts, TikToks and Reels. Self-host free (MIT) or use the hosted cloud.

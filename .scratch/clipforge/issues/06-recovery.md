@@ -4,8 +4,10 @@
 
 **Blocked by:** 03 Local selection, 05 Editing and exports
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Exercise upload, reload, edit, export and restart
-- [ ] Inspect portrait video, duration and audio
-- [ ] Restore a backup and document startup, shutdown, storage and updates
+- [x] Exercise upload, reload, edit, export and restart
+- [x] Inspect portrait video, duration and audio
+- [x] Restore a backup and document startup, shutdown, storage and updates
+
+[Verification and reproduction steps](../../../docs/clipforge/TESTING.md)
