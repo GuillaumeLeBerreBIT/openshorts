@@ -1,6 +1,6 @@
 # ClipForge · local studio
 
-Create vertical clips from your own recordings, review the transcript, edit the results and save MP4s or a ZIP. ClipForge runs in Docker Desktop. Ollama runs directly on your Mac to use Apple Silicon for local passage ranking.
+Create vertical clips from your own recordings, review the transcript, edit the results and save MP4s or a ZIP. ClipForge runs in Docker Desktop. Ollama runs directly on your Mac to use Apple Silicon for local passage ranking and hook writing.
 
 **First setup on a new Mac** requires Docker Desktop and the native Ollama command line tool (`brew install ollama`). The ClipForge launcher handles the model download and starts Ollama for you.
 
@@ -15,6 +15,8 @@ Create vertical clips from your own recordings, review the transcript, edit the 
 ```
 
 The first run downloads images and models. No API key or account is required. Try a video with clear speech lasting at least 45 seconds. Select a rights basis, confirm permission and choose **Generate clips**. Choose **YouTube** to paste a single video link you have permission to download. This step needs internet. Under **Upload file**, the optional reference link remains passive.
+
+ClipForge compares stories across the recording, looks for pauses to protect word endings and follows the speaker in suitable two-person shots. Check each opening question, caption and cut before exporting. You can adjust them in the project. After changing the app code, run `./clipforge rebuild` once to refresh the Docker image.
 
 [Setup, troubleshooting and backup](docs/clipforge/OPERATIONS.md) · [Local tickets and specs](docs/clipforge/IMPLEMENTATION_BACKLOG.md) · [Verification](docs/clipforge/TESTING.md) · [Model benchmark](docs/clipforge/BENCHMARK.md) · [Licenses](docs/clipforge/THIRD_PARTY_NOTICES.md)
 

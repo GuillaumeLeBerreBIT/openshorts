@@ -17,6 +17,10 @@ services:
       YOLO_OFFLINE: "true"
       MAX_CONCURRENT_JOBS: "1"
       CLIP_WORKERS: "2"
+      SCENE_ENGINE: "pyscenedetect"
+      SPLIT_LAYOUT: "1"
+      SPEAKER_SIGNAL: "1"
+      SPEAKER_CUT: "1"
       OUTPUT_MAX_GB: "0"
       UPLOADS_MAX_GB: "0"
     volumes:

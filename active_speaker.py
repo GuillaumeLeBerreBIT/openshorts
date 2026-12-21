@@ -218,6 +218,36 @@ def speaker_xs(held, centres, crop_w, orig_w, n_frames, fps,
     return xs
 
 
+def sustained_turns(verdicts):
+    """Use one stable portrait per turn. Require two seconds of consistent
+    evidence to switch, backdating the cut to the start of the new turn.
+    Leave uncertain scenes stacked so the speaker is always visible.
+    """
+    votes = [v for v in verdicts if v is not None]
+    if len(votes) < max(4, len(verdicts) * .25):
+        return []
+    # Seed with the first few seconds, ignoring a short laugh or nod.
+    lead = votes[:8]
+    current = int(sum(lead) > len(lead) / 2)
+    if max(shares(lead)) < .625:
+        if max(shares(votes)) < .6:
+            return []
+        current = int(sum(votes) > len(votes) / 2)
+    out = [current] * len(verdicts)
+    i = 0
+    while i + 5 <= len(verdicts):
+        window = verdicts[i:i + 5]
+        if window[0] == 1 - current and window.count(1 - current) >= 4:
+            current = 1 - current
+            out[i:i+5] = [current] * 5
+            i += 5
+        else:
+            out[i] = current
+            i += 1
+    out[i:] = [current] * (len(out) - i)
+    return out
+
+
 def verdicts_for_scene(video_path, start_f, end_f, fps, centres):
     """Per-window speaker verdicts for one scene, from its two face centres."""
     import split_layout
@@ -227,6 +257,10 @@ def verdicts_for_scene(video_path, start_f, end_f, fps, centres):
     boxes = [split_layout.as_box(c) for c in centres]
     activity = decode_activity(video_path, start_s, duration_s, boxes, fps)
     loudness = audio_envelope(video_path, start_s, duration_s)
+    if os.getenv("CLIPFORGE") == "1" and CUT_MODE:
+        # Stretching each mouth to its own peak makes a still listener's
+        # tiny movements as important as a monologue.
+        return attribute_windows(activity, loudness) if loudness else []
     return attribute_windows(normalise_activity(activity), loudness)
 
 

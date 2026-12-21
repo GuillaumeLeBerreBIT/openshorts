@@ -114,7 +114,7 @@ def as_box(centre):
     return [cx - w / 2.0, cy - h / 2.0, w, h]
 
 
-def analyze_scene(frames, frame_w):
+def analyze_scene(frames, frame_w, allow_profiles=False):
     """Decide whether these sampled frames show a stackable two-shot.
 
     ``frames`` is a list of per-frame face candidate lists (same shape as
@@ -124,8 +124,8 @@ def analyze_scene(frames, frame_w):
     if not frames:
         return None
 
-    lefts, rights = [], []
-    for candidates in frames:
+    lefts, rights, seen = [], [], []
+    for index, candidates in enumerate(frames):
         pair = _two_largest(candidates, frame_w)
         if not pair:
             continue
@@ -134,9 +134,22 @@ def analyze_scene(frames, frame_w):
             continue
         lefts.append(left_c)
         rights.append(right_c)
+        seen.append(index)
 
     if len(lefts) < MIN_COEXISTENCE * len(frames):
-        return None
+        # A seated speaker can turn into profile and disappear from face
+        # detection. Require a consistent pair throughout the shot before
+        # trusting a minority of samples for active-speaker cropping.
+        if not allow_profiles or len(seen) < max(4, len(frames) / 3):
+            return None
+        thirds = {min(2, 3 * index // len(frames)) for index in seen}
+        if len(thirds) != 3:
+            return None
+        for positions in (lefts, rights):
+            xs, ys, widths, _ = np.array(positions).T
+            if (np.median(widths) < .07 * frame_w or
+                    max(np.std(xs), np.std(ys)) > .04 * frame_w):
+                return None
 
     # Median, not mean: one frame where the detector latched onto a bystander
     # would drag a mean crop off the speaker for the whole scene.
@@ -215,7 +228,7 @@ MAX_SAMPLES = 24
 def detect_split_scenes(video_path, scenes, strategies, samples=None, analysis=None):
     """Upgrade qualifying scenes to SPLIT.
 
-    Returns ``{scene_index: (left_centre, right_centre)}``. Only scenes the
+    Returns ``{scene_index: (left_centre, right_centre)}``. Outside local speaker-cut mode, only scenes the
     existing classifier sent to GENERAL are considered: a GENERAL verdict
     already means "more than one face", and leaving TRACK alone keeps this from
     touching the single-speaker material that is most of the corpus.
@@ -270,10 +283,14 @@ def detect_split_scenes(video_path, scenes, strategies, samples=None, analysis=N
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 0
     found = {}
     plan = []
+    # The five-sample classifier sometimes sees only the listener when
+    # the speaker turns in profile. Recheck both automatic layouts.
+    speaker_cuts = os.getenv("CLIPFORGE") == "1" and os.getenv("SPEAKER_CUT") == "1"
 
     try:
         for i, (start, end) in enumerate(scenes):
-            if i < len(strategies) and strategies[i] != 'GENERAL':
+            if i < len(strategies) and strategies[i] != 'GENERAL' and not (
+                    speaker_cuts and strategies[i] == 'TRACK'):
                 continue
             s_f, e_f = start.get_frames(), end.get_frames()
             duration = (e_f - s_f) / fps
@@ -310,7 +327,7 @@ def detect_split_scenes(video_path, scenes, strategies, samples=None, analysis=N
             if len(sampled) < max(4, n // 2):
                 continue
 
-            pair = analyze_scene(sampled, frame_w)
+            pair = analyze_scene(sampled, frame_w, allow_profiles=speaker_cuts)
             if pair:
                 found[i] = pair
     finally:

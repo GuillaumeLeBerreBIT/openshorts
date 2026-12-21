@@ -133,3 +133,12 @@ class TestSplitFiltergraph:
     def test_both_halves_scale_to_the_same_size(self):
         graph = split_filtergraph(1920, 1080, 1080, 1920, (600, 400), (1400, 400))
         assert graph.count("scale=1080:960") == 2
+
+
+def test_profile_tolerance_needs_stable_faces_across_the_whole_scene():
+    single = [face(600, 400)]
+    stable = [two_shot() if i % 3 == 0 else single for i in range(10)]
+    assert analyze_scene(stable, 1920, allow_profiles=True) is not None
+    assert analyze_scene([two_shot()] * 4 + [single] * 6, 1920, allow_profiles=True) is None
+    stable[6] = two_shot(right_cx=1800)
+    assert analyze_scene(stable, 1920, allow_profiles=True) is None

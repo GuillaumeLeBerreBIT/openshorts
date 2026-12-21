@@ -123,3 +123,12 @@ class TestSpeakerXs:
     def test_empty_verdicts_do_not_crash(self):
         centres = [(400, 500, 200, 200), (1500, 500, 200, 200)]
         assert len(speaker_xs([], centres, 600, 1920, 10, 30.0)) == 10
+
+
+def test_sustained_turns_ignore_reactions_and_cut_at_the_start_of_a_reply():
+    from active_speaker import sustained_turns
+    votes = [0] * 8 + [1, 1, None, 0, 0] + [1, 1, None, 1, 1, 1, 1]
+    assert sustained_turns(votes) == [0] * 13 + [1] * 7
+    assert sustained_turns([1] * 12) == [1] * 12
+    assert sustained_turns([0, 1] * 8) == []
+    assert sustained_turns([None] * 10 + [1]) == []

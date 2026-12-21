@@ -708,7 +708,7 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
     # that begin past the last decoded frame, and those get dropped).
     splits = {}
     split_scene_of = {}
-    detected_splits = {} if passthrough else split_layout.detect_split_scenes(
+    detected_splits = {} if passthrough or force_strategy else split_layout.detect_split_scenes(
         input_video, scenes, strategies)
     for scene_idx, centres in detected_splits.items():
         strategies[scene_idx] = 'SPLIT'
@@ -725,6 +725,12 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
             end_f = scene_boundaries[scene_idx][1]
             verdicts = active_speaker.verdicts_for_scene(
                 input_video, start_f, end_f, fps, splits[start_f])
+            if os.getenv("CLIPFORGE") == "1" and active_speaker.CUT_MODE:
+                turns = active_speaker.sustained_turns(verdicts)
+                if turns:
+                    strategies[scene_idx] = 'ALTERNATE'
+                    alternates[start_f] = (turns, splits.pop(start_f))
+                continue
             if not active_speaker.is_conversation(verdicts):
                 a, b = active_speaker.shares(verdicts)
                 print(f"   🔇 Scene {scene_idx}: one speaker holds the floor "

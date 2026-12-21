@@ -1,5 +1,13 @@
 # Verification
 
+## Podcast editing check
+
+The host regression run passed 3,117 tests with 204 skips. A network-disabled copy of the studio image passed all 143 cases in the ClipForge, active speaker, split layout and reframe v2 suites. These include a WAV with speech extending beyond a word timestamp, unsupported subjects in proposed hooks, repeated topics, quiet frames and a sustained change of speaker.
+
+For a real recording, compare the [Backroom Comics Podcast interview with Greg Rucka](https://commons.wikimedia.org/wiki/File:Backroom_Comics_Podcast_-_Greg_Rucka_Interview_at_ECCC_2010_Part_1.webm) by Spencer Fornaciari, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Use the same file for each run. Request three vertical clips of 20–45 seconds with hooks and captions. Ask for self-contained stories about writing comics, with an engaging opening, sufficient context and a complete payoff. Skip introductions and housekeeping.
+
+Both runs used Gemma 3 4B and identical normalised input bytes and Whisper word timings. The baseline offered 47 passages and used transcript quotes. The revised picker considered 57 passages and generated three questions. The Nightwing story started at 398.51 s instead of 394.00 s, removing an unrelated reply. The other selections covered work ethic and writing mysteries. The picker still missed the frostbite example around 00:47. The work ethic caption needs correction. These are observations from one interview, and the original model benchmark predates this change.
+
 ## Native Ollama and passage selection
 
 The updated Python regression suite passed 3,113 tests with 203 skips. The isolated studio image passed all 67 ClipForge tests. Browser checks passed all six cases including display of the configured model. The dashboard build and lint checks passed. The large bundle warning remains.
