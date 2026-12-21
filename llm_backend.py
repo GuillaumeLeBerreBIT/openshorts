@@ -175,6 +175,10 @@ def _request_json(url: str, prompt: str, schema: Type[BaseModel], model: str):
     with _client() as client:
         for fmt in _response_formats(schema):
             body = {"model": model, "messages": messages, "temperature": 0.2, "stream": False}
+            if clipforge():
+                # Bound malformed repeating JSON responses on small local models.
+                body["max_tokens"] = 1024 if schema.__name__ == "Rankings" else 384
+                body["temperature"] = 0
             if clipforge() and model.startswith("qwen3:"):
                 # The picker needs a short score per ID, with no extended deliberation.
                 body["reasoning_effort"] = "none"

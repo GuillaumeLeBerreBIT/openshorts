@@ -3309,7 +3309,7 @@ def score_batch_size():
     return 3 if llm_backend.active() else 8
 
 
-def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
+def get_viral_clips(transcript_result, video_duration, viewer_clips=None, media_path=None):
     """Rank timed passages in ClipForge. Upstream uses two-pass window selection.
 
     Windowing gives even coverage on long videos (a single call over the whole
@@ -3325,7 +3325,7 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
         if not llm_backend.active():
             raise llm_backend.LocalModelError("Start local Ollama using the ClipForge launcher.")
         import clipforge_passages
-        return clipforge_passages.select(transcript_result, video_duration)
+        return clipforge_passages.select(transcript_result, video_duration, media_path)
 
     language = str(transcript_result.get('language') or 'unknown')
     if llm_backend.active():
@@ -4230,7 +4230,8 @@ if __name__ == '__main__':
             print("♻️ Using the clips Gemini picked while the video downloaded.")
             clips_data = early_clips
         elif transcript is not None:
-            clips_data = get_viral_clips(transcript, duration, viewer_clips=viewer_clips)
+            clips_data = get_viral_clips(transcript, duration, viewer_clips=viewer_clips,
+                                         media_path=input_video)
         else:
             clips_data = get_visual_clips(input_video, duration, viewer_clips=viewer_clips)
 

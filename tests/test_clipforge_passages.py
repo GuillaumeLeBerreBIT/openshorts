@@ -104,6 +104,8 @@ def test_one_midpoint_pick_cannot_block_two_strong_disjoint_clips(settings, monk
 
     def rank(self, request, **kwargs):
         options = json.loads(json.loads(request.content)["messages"][-1]["content"].split("PASSAGES_JSON\n")[-1])
+        if json.loads(request.content)["response_format"]["json_schema"]["name"] == "headlines":
+            return httpx.Response(200, json={"choices": [{"message": {"content": '{"questions":[]}'}}]})
         assert any(option["text"].startswith("Part 1.") for option in options)
         picks = [{"id": option["id"], "score": 99 if option["text"].startswith("Part 1.") else 90}
                  for option in options]
@@ -143,3 +145,106 @@ def test_short_payoff_after_a_breath_stays_with_its_story(settings):
     transcript = {"segments": [dict(start=a, end=b, text=text) for a, b, text in spans]}
     options = candidates(transcript, 57, 10, 25, 2)
     assert [(p.start, p.end) for p in options] == [(0, 17.4), (18.5, 39.7), (40.7, 57)]
+
+
+def test_distinct_stories_get_grounded_questions_and_keep_source_times(settings, monkeypatch):
+    from clipforge_passages import select
+
+    transcript = {"segments": [
+        {"start": 0, "end": 23, "text": "Batteries store power until sunset."},
+        {"start": 26, "end": 50, "text": "Solar cells work better in the cold."},
+        {"start": 70, "end": 95, "text": "A greenhouse survived the frost."},
+    ]}
+
+    def respond(self, request, **kwargs):
+        body = json.loads(request.content)
+        schema = body["response_format"]["json_schema"]["name"]
+        if schema != "interviewquestions":
+            options = json.loads(body["messages"][-1]["content"].split("PASSAGES_JSON\n")[-1])
+        if schema == "rankings":
+            payload = {"ratings": [
+                {"id": "p1", "score": 96, "topic": "Solar energy"},
+                {"id": "p2", "score": 95, "topic": "Solar generation"},
+                {"id": "p3", "score": 87, "topic": "Garden insulation"},
+            ]}
+        elif schema == "shortlist":
+            payload = {"ids": ["p999", "p1"]}
+        elif schema == "interviewquestions":
+            payload = dict(question="What exploded?", shorter="Why?", specific="What happened?")
+        else:
+            assert len(options) == 1
+            if options[0]["id"] == "p1":
+                payload = dict(takeaway="Solar energy", question="Why did batteries explode?",
+                               alternate="Why did 700 batteries explode?", simple="Can batteries store power?")
+            else:
+                payload = dict(takeaway="Garden", question="A greenhouse survived…",
+                               alternate="Where is the ocean?", simple="Why did the greenhouse explode?")
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(payload)}}]})
+
+    monkeypatch.setattr(httpx.Client, "send", respond)
+    first, second = select(transcript, 95)["shorts"]
+    assert (first["start"], first["end"]) == (0, 23)
+    assert first["viral_hook_text"] == "Can batteries store power?"
+    assert first["hook_source"] == "generated"
+    assert (second["start"], second["end"]) == (70, 95)
+    assert second["hook_source"] == "excerpt"
+    assert second["viral_hook_text"] == "A greenhouse survived the frost."
+
+
+def test_speech_cut_lands_inside_pause_even_when_whisper_joins_the_words(settings, monkeypatch, tmp_path):
+    import shutil
+    import wave
+
+    import numpy as np
+    from clipforge_passages import select
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("needs ffmpeg")
+    # Speech continues 100ms past Whisper's estimated word end. The next
+    # word timestamp includes this tail and the following 400ms of quiet.
+    path = tmp_path / "source.wav"
+    samples = np.full(44 * 8000, 8000, dtype="<i2")
+    samples[int(21.1 * 8000):int(21.5 * 8000)] = 0
+    with wave.open(str(path), "wb") as stream:
+        stream.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+        stream.writeframes(samples.tobytes())
+    transcript = {"segments": [{"words": [
+        {"word": "First", "start": 0, "end": 2},
+        {"word": "story", "start": 2, "end": 21},
+        {"word": "New", "start": 21, "end": 22},
+        {"word": "story.", "start": 22, "end": 44},
+    ]}]}
+
+    def respond(self, request, **kwargs):
+        payload = {"ratings": [{"id": "p1", "score": 90}, {"id": "p2", "score": 88}],
+                   "questions": ["Why tell a story?"]}
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(payload)}}]})
+
+    monkeypatch.setattr(httpx.Client, "send", respond)
+    first, second = select(transcript, 44, str(path))["shorts"]
+    assert 21.1 < first["end"] <= second["start"] < 21.5
+    assert first["start"] == 0 and second["end"] == 44
+    assert all(20 <= row["end"] - row["start"] <= 35 for row in (first, second))
+
+
+def test_retry_can_replace_an_unsupported_question_without_changing_the_cut(settings, monkeypatch):
+    from clipforge_passages import select
+
+    transcript = {"segments": [{"start": 2, "end": 28, "text": "Tea needs cool water."}]}
+
+    def respond(self, request, **kwargs):
+        body = json.loads(request.content)
+        payload = {
+            "rankings": {"ratings": [{"id": "p1", "score": 89, "topic": "Cool water"}]},
+            "headlines": dict(takeaway="Water temperature", question="Can water melt steel?",
+                              alternate="Why did the water explode?", simple="Water…"),
+            "interviewquestions": dict(question="Why does tea need cool water?",
+                                       shorter="What happened?", specific="Can water melt steel?"),
+        }[body["response_format"]["json_schema"]["name"]]
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(payload)}}]})
+
+    monkeypatch.setattr(httpx.Client, "send", respond)
+    clip, = select(transcript, 30)["shorts"]
+    assert clip["viral_hook_text"] == "Why does tea need cool water?"
+    assert clip["hook_source"] == "generated"
+    assert (clip["start"], clip["end"]) == (2, 28)
