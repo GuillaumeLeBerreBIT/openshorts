@@ -12,7 +12,7 @@ Create vertical clips from your own recordings, review the transcript, edit the 
 ./clipforge stop     # shut down
 ```
 
-The first run downloads images and models. No API key or account is required. Try a video with clear speech lasting at least 45 seconds. Select a rights basis, confirm permission and choose **Generate clips**. Links are optional references only.
+The first run downloads images and models. No API key or account is required. Try a video with clear speech lasting at least 45 seconds. Select a rights basis, confirm permission and choose **Generate clips**. Choose **YouTube** to paste a single video link you have permission to download. This step needs internet. Under **Upload file**, the optional reference link remains passive.
 
 [Setup, troubleshooting and backup](docs/clipforge/OPERATIONS.md) · [Local tickets and specs](docs/clipforge/IMPLEMENTATION_BACKLOG.md) · [Verification](docs/clipforge/TESTING.md) · [Licenses](docs/clipforge/THIRD_PARTY_NOTICES.md)
 

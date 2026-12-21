@@ -22,7 +22,11 @@ With the terminal launcher, open <http://127.0.0.1:5175/> yourself. Closing the 
 
 ## From recording to download
 
-1. Choose an authorised video with clear speech, at least 45 seconds long and up to 2 GiB. Keep your original separately. Give the project a name, choose the rights basis and confirm permission. Optional source details include creator, notes and a YouTube reference. A reference is stored locally and never supplies media.
+Choose **Upload file** for a recording on disk. To start from a link, choose **YouTube** and paste a watch, youtu.be or Shorts link. You must be allowed to download the video under the applicable terms and have the right to reuse it. Public visibility alone does not grant those rights.
+
+YouTube import contacts YouTube over the internet after you press **Generate clips**. Keep the tab open while the recording downloads. ClipForge imports the full video, ignoring playlist and timestamp parameters. Active live streams, playlists and content requiring sign-in are unsupported. The download times out after 30 minutes. Allow space for temporary audio and video tracks. The same local editor, limits and AI processing apply to both source types.
+
+1. Choose an authorised video with clear speech, at least 45 seconds long and up to 2 GiB. Keep your original separately. Give the project a name, choose the rights basis and confirm permission. Optional source details include creator, notes and a YouTube reference. In Upload file mode the reference stays local and never supplies media.
 2. Start with two clips of 10–25 seconds on a short test recording. Adjust the prompt, captions and automatic hook as desired. The target count and length guide selection. Leave at least five seconds between the minimum and maximum.
 3. Choose **Generate clips**. The first job loads the models. You can reload or return from saved projects. Longer recordings can take considerable CPU time. One recording processes at a time.
 4. Read the transcript and play the clips. Check the speaker, wording, timing and framing yourself. Scores are estimates. Click a title to rename it. Use **Trim** to edit the boundaries and re-render, **Hook** for opening text and **Captions** for styling. Wait for edits to finish before downloading.
@@ -76,6 +80,7 @@ Open a saved project and play an export before retiring the previous copy. Never
 | Docker unavailable or remote context rejected | Start Docker Desktop. Inspect `docker context ls` and choose the local Docker Desktop context. Clear any remote DOCKER_HOST and DOCKER_CONTEXT overrides in your shell. |
 | Port 5175 occupied | Check `docker ps` and `lsof -nP -iTCP:5175`. Stop the conflicting app if it is yours, then relaunch. |
 | Setup download or digest error | Check disk space and internet access, then rerun the launcher. Keep the checksum checks enabled. |
+| YouTube import failed | Check the video link, connection, duration and size. YouTube may restrict downloads or have no compatible streams. For your own videos, you can also download from YouTube Studio and use Upload file. |
 | Project failed or interrupted | Read the project message and `./clipforge logs`. Check free space and Docker memory. Use Retry after fixing the cause. For unusable footage, start a new project with clear speech and a working audio track. |
 | Old UI after source changes | Run `./clipforge rebuild` and refresh the browser. Check both services with `./clipforge status`. |
 

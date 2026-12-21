@@ -141,3 +141,38 @@ test('review opens the burned hook as editable text and exports selected clips',
   await page.getByRole('button', { name: /^hook$/i }).click()
   assert.equal(await page.getByPlaceholder(/Enter text/).inputValue(), 'Start with the soil')
 })
+
+test('YouTube import is explicit, needs download permission and never sends an upload', async t => {
+  const page = await studio(t)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.getByRole('button', { name: 'YouTube' }).click()
+  const link = page.getByLabel('YouTube video URL')
+  await link.fill('https://youtu.be/abcd1234XYZ')
+  await page.getByLabel('Project name').fill('From my channel')
+  await page.getByLabel('Rights basis').selectOption('own')
+  const submit = page.getByRole('button', { name: 'Generate clips' })
+  assert(await submit.isDisabled())
+  const permission = page.getByRole('checkbox', { name: /I confirm.*download/ })
+  await permission.check()
+  await link.fill('https://youtu.be/1234abcdXYZ')
+  assert(await submit.isDisabled())
+  await permission.check()
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.route('**/api/process', route => route.fulfill({
+    status: 422, json: { detail: 'Could not import this video.' },
+  }))
+  const sent = page.waitForRequest('**/api/process')
+  await submit.click()
+  const req = await sent
+  const body = await new Response(req.postDataBuffer(), {
+    headers: { 'Content-Type': req.headers()['content-type'] },
+  }).formData()
+  assert.equal(body.get('youtube_url'), 'https://youtu.be/1234abcdXYZ')
+  assert.equal(body.get('download_allowed'), 'true')
+  assert.equal(body.get('acknowledged'), 'true')
+  assert(!body.has('file') && !body.has('reference_url') && !body.has('url'))
+  await page.getByText('Could not import this video.').waitFor()
+  await page.getByRole('button', { name: 'Upload file' }).click()
+  assert(await page.getByLabel('Source video').isVisible())
+  assert(!(await page.getByLabel(/I confirm/).isChecked()))
+})

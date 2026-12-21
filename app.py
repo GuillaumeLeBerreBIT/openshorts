@@ -41,6 +41,7 @@ import remote_worker
 import source_cache
 import upload_media
 import clipforge_projects as projects
+import clipforge_youtube
 import yt_account
 import api_role as _api_role
 from jsonfile import write_json_atomic
@@ -7079,7 +7080,8 @@ async def process_endpoint(
     if upload_id and not url and not file and not thumb_session:
         upload_slot = _take_pending_upload(upload_id, await _owner_id(request))
 
-    if not url and not file and not thumb_session and not upload_slot:
+    importing = bool(project and project.get("download_allowed"))
+    if not url and not file and not thumb_session and not upload_slot and not importing:
         raise HTTPException(status_code=400, detail="Must provide URL, File or upload_id")
 
     # Completion callback: reject unsafe targets NOW (clear 400) — delivery
@@ -7116,7 +7118,7 @@ async def process_endpoint(
         "user_agent": user_agent,
         "timestamp": time.time(),
         "source": ("thumbnail_session" if thumb_session else "upload_id" if upload_slot
-                   else "url" if url else "file"),
+                   else "youtube" if importing else "url" if url else "file"),
     }
 
     job_id = project.pop("submission_id") if project else str(uuid.uuid4())
@@ -7259,26 +7261,33 @@ async def process_endpoint(
         pending_uploads.pop(upload_id, None)
         cmd.extend(["-i", input_path])
     else:
-        # Save uploaded file with size limit check.
-        # basename() strips any path components from the client-supplied
-        # filename so a name like "../../main.py" can't escape UPLOAD_DIR.
-        safe_name = upload_media.stored_name(
-            _clamp_upload_name(os.path.basename(file.filename or "upload") or "upload"))
-        if project:
-            safe_name = "source" + os.path.splitext(safe_name)[1]
-        raw_path = os.path.join(UPLOAD_DIR, f"{job_id}_raw{os.path.splitext(safe_name)[1]}")
-
-        # Read file in chunks to check size
-        size = 0
+        # Stage a single source. The validation and normalisation below apply to both.
         limit_bytes = MAX_FILE_SIZE_MB * 1024 * 1024
+        if importing:
+            safe_name = "source.mp4"
+            raw_path = os.path.join(UPLOAD_DIR, f"{job_id}_raw.mp4")
+            try:
+                await clipforge_youtube.download(project["reference_url"], raw_path, limit_bytes)
+            except BaseException:
+                await asyncio.to_thread(_discard_rejected_source, raw_path, job_output_dir)
+                raise
+        else:
+            safe_name = upload_media.stored_name(
+                _clamp_upload_name(os.path.basename(file.filename or "upload") or "upload"))
+            if project:
+                safe_name = "source" + os.path.splitext(safe_name)[1]
+            raw_path = os.path.join(UPLOAD_DIR, f"{job_id}_raw{os.path.splitext(safe_name)[1]}")
 
-        with open(raw_path, "wb") as buffer:
-            while content := await file.read(1024 * 1024): # Read 1MB chunks
-                size += len(content)
-                if size > limit_bytes:
-                    await asyncio.to_thread(_discard_rejected_source, raw_path, job_output_dir)
-                    raise HTTPException(status_code=413, detail=f"File too large. Max size {MAX_FILE_SIZE_MB}MB")
-                buffer.write(content)
+            # Read file in chunks to check size
+            size = 0
+
+            with open(raw_path, "wb") as buffer:
+                while content := await file.read(1024 * 1024): # Read 1MB chunks
+                    size += len(content)
+                    if size > limit_bytes:
+                        await asyncio.to_thread(_discard_rejected_source, raw_path, job_output_dir)
+                        raise HTTPException(status_code=413, detail=f"File too large. Max size {MAX_FILE_SIZE_MB}MB")
+                    buffer.write(content)
 
         # Checked and rewritten before anything else reads it (upload_media):
         # single-file container, bounded picture size, a header that tells

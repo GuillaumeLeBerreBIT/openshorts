@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Monitor, Upload, Film, ArrowRight, SlidersHorizontal, FileVideo2, ArrowLeft, ChevronRight, RefreshCw, Loader2, Trash2, FolderOpen } from 'lucide-react'
+import { Monitor, Upload, Youtube, Film, ArrowRight, SlidersHorizontal, FileVideo2, ArrowLeft, ChevronRight, RefreshCw, Loader2, Trash2, FolderOpen } from 'lucide-react'
 import { apiJson } from './lib/api'
 import ClipReview from './components/ClipReview'
 import { clipProgress, MAX_CLIPS_PER_VIDEO } from './lib/clipProgress'
@@ -12,17 +12,34 @@ const rights = {
 }
 
 function NewProject({ onCreated }) {
+  const [youtube, setYoutube] = useState(false)
+  const [link, setLink] = useState('')
   const [file, setFile] = useState(null)
+  const hasSource = youtube ? Boolean(link.trim()) : Boolean(file)
   const [confirmed, setConfirmed] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [submission, setSubmission] = useState(() => crypto.randomUUID())
 
+  function selectSource(useYoutube) {
+    if (useYoutube === youtube) return
+    setYoutube(useYoutube)
+    setFile(null)
+    setConfirmed(false)
+    setSubmission(crypto.randomUUID())
+    setError('')
+  }
+
   async function submit(event) {
     event.preventDefault()
-    if (pending || !confirmed || !file) return
+    if (pending || !confirmed || !hasSource) return
     const body = new FormData(event.currentTarget)
-    body.set('file', file)
+    if (youtube) {
+      body.set('youtube_url', link.trim())
+      body.set('download_allowed', 'true')
+    } else {
+      body.set('file', file)
+    }
     body.set('submission_id', submission)
     body.set('output_format', 'vertical')
     for (const key of ['captions', 'auto_hook']) body.set(key, String(body.has(key)))
@@ -48,18 +65,46 @@ function NewProject({ onCreated }) {
       <fieldset disabled={pending} className="card grid md:grid-cols-[1.15fr_1fr] min-w-0">
         <div className="p-5 sm:p-7 space-y-5 min-w-0">
           <h2 className="flex items-center gap-2 font-semibold text-base text-ink"><Film className="text-brass" size={18}/>Source video</h2>
-          <label className="relative flex flex-col items-center justify-center gap-2 py-7 px-4 rounded-card border border-dashed border-brass/50 bg-brass/5 hover:bg-brass/10 focus-within:ring-2 ring-brass">
-            <input type="file" aria-label="Source video" accept="video/*" required
-              className="absolute inset-0 w-full h-full cursor-pointer opacity-0"
-              onChange={event => {
-                setFile(event.target.files[0])
-                setConfirmed(false)
-                setError('')
-              }}/>
-            {file ? <FileVideo2 className="text-brass"/> : <Upload className="text-brass"/>}
-            <strong className="truncate max-w-full font-medium text-ink">{file?.name || 'Drop a video here or browse files'}</strong>
-            <span className="text-muted text-xs">{file ? (file.size / 1048576).toFixed(1) + ' MB · Click to replace' : 'With audio · 45 seconds minimum · 2 GB maximum'}</span>
-          </label>
+          <div className="flex gap-1 rounded-card border border-rule p-1" role="group" aria-label="Video source">
+            {[[false, 'Upload file', Upload], [true, 'YouTube', Youtube]].map(([mode, label, Icon]) => (
+              <button type="button" key={label} aria-pressed={youtube === mode}
+                onClick={() => selectSource(mode)}
+                className={'flex flex-1 items-center justify-center gap-2 rounded-card py-2 text-sm font-medium ' +
+                  (youtube === mode ? 'bg-brass/15 text-ink' : 'text-muted hover:text-ink hover:bg-brass/5')}>
+                <Icon size={16}/>{label}
+              </button>
+            ))}
+          </div>
+          {youtube ? (
+            <div className="space-y-2">
+              <label className="block">YouTube video URL
+                <input type="url" required maxLength={2048} className="input-field mt-2"
+                  placeholder="https://youtu.be/…" aria-describedby="import-help" value={link}
+                  onChange={event => {
+                    setLink(event.target.value)
+                    setConfirmed(false)
+                    setError('')
+                  }}/>
+              </label>
+              <p id="import-help" className="text-muted text-xs leading-relaxed">
+                Paste one video you’re allowed to download. ClipForge contacts YouTube when you generate clips and saves a local copy. No sign-in, playlists or live streams.
+              </p>
+              <p className="text-muted text-xs">With speech · 45 seconds minimum · 2 GB maximum</p>
+            </div>
+          ) : (
+            <label className="relative flex flex-col items-center justify-center gap-2 py-7 px-4 rounded-card border border-dashed border-brass/50 bg-brass/5 hover:bg-brass/10 focus-within:ring-2 ring-brass">
+              <input type="file" aria-label="Source video" accept="video/*" required
+                className="absolute inset-0 w-full h-full cursor-pointer opacity-0"
+                onChange={event => {
+                  setFile(event.target.files[0])
+                  setConfirmed(false)
+                  setError('')
+                }}/>
+              {file ? <FileVideo2 className="text-brass"/> : <Upload className="text-brass"/>}
+              <strong className="truncate max-w-full font-medium text-ink">{file?.name || 'Drop a video here or browse files'}</strong>
+              <span className="text-muted text-xs">{file ? (file.size / 1048576).toFixed(1) + ' MB · Click to replace' : 'With audio · 45 seconds minimum · 2 GB maximum'}</span>
+            </label>
+          )}
           <label className="block">Project name
             <input required name="project_name" pattern=".*\S.*" maxLength={120} className="input-field mt-2" placeholder="e.g. Studio interview, episode 12"/>
           </label>
@@ -70,12 +115,14 @@ function NewProject({ onCreated }) {
             </select>
           </label>
           <details>
-            <summary className="cursor-pointer hover:text-brass">Source details &amp; reference <span className="text-muted">(optional)</span></summary>
+            <summary className="cursor-pointer hover:text-brass">Source details{!youtube && ' & reference'} <span className="text-muted">(optional)</span></summary>
             <div className="mt-4 space-y-3">
               <label className="block">Creator<input className="input-field mt-1" name="creator" maxLength={200}/></label>
               <label className="block">Description<textarea className="input-field mt-1" name="description" maxLength={2000}/></label>
-              <label className="block">YouTube reference URL<input type="url" name="reference_url" maxLength={2048} className="input-field mt-1" aria-describedby="reference-help"/></label>
-              <p id="reference-help" className="text-xs text-muted">Saved for reference only. ClipForge never downloads the link. You still need to upload an authorised file.</p>
+              {!youtube && <>
+                <label className="block">YouTube reference URL<input type="url" name="reference_url" maxLength={2048} className="input-field mt-1" aria-describedby="reference-help"/></label>
+                <p id="reference-help" className="text-xs text-muted">Saved for reference only. To import a video from a link, choose YouTube above.</p>
+              </>}
               <label className="block">Rights notes or evidence<textarea name="notes" className="input-field mt-1" maxLength={2000}/></label>
             </div>
           </details>
@@ -99,11 +146,14 @@ function NewProject({ onCreated }) {
         <div className="md:col-span-2 p-5 sm:px-7 border-t border-rule flex flex-wrap items-center justify-between gap-5">
           <label className="flex gap-3 items-start max-w-xl">
             <input required type="checkbox" name="acknowledged" value="true" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="size-4 shrink-0 mt-0.5 accent-brass"/>
-            I confirm I have the rights to upload, process, edit and export this video. I’m responsible for complying with copyright law and applicable platform terms.
+            {youtube
+              ? 'I confirm I’m allowed to download this video from YouTube under the applicable terms and have the rights to process, edit and export it.'
+              : 'I confirm I have the rights to upload, process, edit and export this video. I’m responsible for complying with copyright law and applicable platform terms.'}
           </label>
-          <button type="submit" className="btn-primary w-full sm:w-auto" disabled={!confirmed || !file || pending}>
-            {pending ? 'Uploading…' : 'Generate clips'}<ArrowRight size={16}/>
+          <button type="submit" className="btn-primary w-full sm:w-auto" disabled={!confirmed || !hasSource || pending}>
+            {pending ? (youtube ? 'Importing…' : 'Uploading…') : 'Generate clips'}<ArrowRight size={16}/>
           </button>
+          {pending && youtube && <p role="status" className="text-muted w-full">Downloading and checking the video. Keep this tab open until the project starts.</p>}
           {error && <p role="alert" className="text-danger w-full">{error}</p>}
         </div>
       </fieldset>
@@ -166,7 +216,7 @@ function Project({ project, data, onRefresh }) {
 
   async function changeProject(remove) {
     if (pending) return
-    if (remove && !window.confirm('Delete “' + project.project_name + '” and its original upload, permission record and generated clips? This cannot be undone.')) return
+    if (remove && !window.confirm('Delete “' + project.project_name + '” and its source video, permission record and generated clips? This cannot be undone.')) return
     setPending(true)
     setError('')
     try {
@@ -198,7 +248,7 @@ function Project({ project, data, onRefresh }) {
         <dl className="mt-4 grid sm:grid-cols-[auto_1fr] gap-x-5 gap-y-2">
           {Object.entries({
             'Rights basis': rights[project.rights_basis], 'Confirmed': project.acknowledged && date(project.created_at),
-            Creator: project.creator, Description: project.description, 'YouTube reference': project.reference_url,
+            Creator: project.creator, Description: project.description, [project.download_allowed ? 'YouTube import' : 'YouTube reference']: project.reference_url,
             Notes: project.notes, Instructions: project.instructions,
           }).filter(([, value]) => value).map(([label, value]) => (
             <div className="contents" key={label}><dt className="text-muted">{label}</dt><dd>{value}</dd></div>

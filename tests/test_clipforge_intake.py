@@ -1,5 +1,6 @@
 """Private project intake through the FastAPI endpoints."""
 import asyncio
+import os
 import shutil
 import subprocess
 import time
@@ -137,3 +138,91 @@ def test_oversized_upload_is_rejected_without_leaving_a_project(client, monkeypa
     response = submit(client, declaration(), content=b"a" * (1024 * 1024 + 1))
     assert response.status_code == 413
     assert client.get(PROJECTS).json() == []
+
+
+def youtube(client, **changes):
+    data = declaration(youtube_url="https://youtu.be/abcd1234XYZ?t=45", download_allowed="true")
+    data.update(changes)
+    return client.post("/api/process", files={k: (None, v) for k, v in data.items() if v is not None})
+
+
+def test_youtube_import_creates_one_local_editable_project(client, video, tmp_path, monkeypatch):
+    # Substitute a local recording at the external downloader boundary.
+    tool = tmp_path / "yt-dlp"
+    tool.write_text("""#!/bin/sh
+set -eu
+while [ "$#" -gt 1 ]; do
+  if [ "$1" = "--output" ]; then out="$2"; fi
+  shift
+done
+test "$1" = 'https://www.youtube.com/watch?v=abcd1234XYZ'
+cp studio.mp4 "$out"
+""")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path) + ":" + os.environ["PATH"])
+    jid = str(uuid.uuid4())
+    response = youtube(client, submission_id=jid)
+    assert response.status_code == 200, response.text
+    project, = client.get(PROJECTS).json()
+    assert project["status"] == "queued"
+    assert project["reference_url"] == "https://www.youtube.com/watch?v=abcd1234XYZ"
+    assert project["download_allowed"] is True
+    assert client.get(f"/api/source/{jid}").status_code == 200
+    tool.unlink()
+    assert youtube(client, submission_id=jid).json()["job_id"] == jid
+
+
+@pytest.mark.parametrize("changes", [
+    {"download_allowed": None}, {"acknowledged": "false"}, {"rights_basis": ""},
+    {"reference_url": "https://youtu.be/abcd1234XYZ"},
+    {"youtube_url": "https://youtube.com.example.org/watch?v=abcd1234XYZ"},
+    {"youtube_url": "https://youtube.com@127.0.0.1/watch?v=abcd1234XYZ"},
+    {"youtube_url": "https://www.youtube.com/playlist?list=abcdefg"},
+    {"youtube_url": "https://www.youtube.com/watch?v=abcd1234XYZ&v=123456789ab"},
+    {"youtube_url": "http://localhost:8000/"}, {"youtube_url": "file:///etc/hosts"},
+    {"youtube_url": "https://youtu.be/abcd1234XYZ", "url": "https://example.com"},
+])
+def test_unapproved_or_ambiguous_import_never_starts(client, changes, monkeypatch, tmp_path):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert youtube(client, **changes).status_code == 400
+    assert client.get(PROJECTS).json() == []
+
+
+def test_import_may_not_replace_an_upload(client):
+    response = submit(client, declaration(youtube_url="https://youtu.be/abcd1234XYZ", download_allowed="true"))
+    assert response.status_code == 400
+    assert client.get(PROJECTS).json() == []
+
+
+def test_failed_download_cleans_partial_data_and_allows_resubmission(client, monkeypatch, tmp_path):
+    tool = tmp_path / "yt-dlp"
+    tool.write_text("""#!/bin/sh
+while [ "$1" != "--output" ]; do shift; done
+echo partial > "$2.part"
+echo 'internal failure' >&2
+exit 1
+""")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    jid = str(uuid.uuid4())
+    for _ in range(2):
+        response = youtube(client, submission_id=jid)
+        assert response.status_code == 422
+        assert 'internal failure' not in response.text
+        assert 'upload' in response.text.lower()
+        assert not list((tmp_path / 'uploads').iterdir())
+        assert not list((tmp_path / 'output').iterdir())
+
+
+def test_oversized_merged_import_is_discarded(client, monkeypatch, tmp_path):
+    tool = tmp_path / "yt-dlp"
+    tool.write_text("""#!/bin/sh
+while [ "$1" != "--output" ]; do shift; done
+echo too-large > "$2"
+""")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(app, "MAX_FILE_SIZE_MB", 0)
+    assert youtube(client).status_code == 413
+    assert client.get(PROJECTS).json() == []
+    assert not list((tmp_path / 'uploads').iterdir())

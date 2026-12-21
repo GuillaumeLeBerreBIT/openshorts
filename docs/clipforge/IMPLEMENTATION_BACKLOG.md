@@ -12,5 +12,6 @@
 | [06 Recovery](../../.scratch/clipforge/issues/06-recovery.md) | [S3](../../.scratch/clipforge/specs/S3.md) | 03 Local selection, 05 Editing and exports | done |
 | [07 Optional publishing](../../.scratch/clipforge/issues/07-optional-publishing.md) | [S4](../../.scratch/clipforge/specs/S4.md) | 06 Recovery | deferred |
 | [08 Hosting assessment](../../.scratch/clipforge/issues/08-hosting-assessment.md) | [S4](../../.scratch/clipforge/specs/S4.md) | 06 Recovery | deferred |
+| [09 YouTube source](../../.scratch/clipforge/issues/09-youtube-source.md) | [S5](../../.scratch/clipforge/specs/S5.md) | 02 Authorised projects, 04 Project dashboard | done |
 
-Tickets 01–06 cover the local app. Publishing and hosting stay deferred by choice. Each linked ticket contains its acceptance checklist.
+Tickets 01–06 cover the initial local app. Ticket 09 adds the requested optional YouTube import. Publishing and hosting stay deferred by choice. Each linked ticket contains its acceptance checklist.

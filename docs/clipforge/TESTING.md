@@ -1,6 +1,14 @@
 # Verification
 
-## Results on this Mac
+## YouTube source extension
+
+The updated Python regression suite passed 3,103 tests with 203 skips. All 57 ClipForge tests passed in the studio image with networking disabled. Dashboard lint and the ClipForge build passed with a bundle size warning. All six browser tests passed.
+
+The API tests cover a single authorised import, invalid hosts, ambiguous sources, rejected permission, oversized files, partial download cleanup and duplicate submissions. The download fixture substitutes local media at the downloader boundary. A separate offline run used the installed yt-dlp with simulated YouTube metadata and a loopback media server. The downloaded MP4 matched the synthetic source byte for byte. The running studio also rejected a playlist link and returned to Upload file mode in Chrome.
+
+A live YouTube download was not tested. To check one, select **YouTube** and use a speech recording you are permitted to download and reuse. Confirm the source and permissions, generate clips, and check the saved source and transcript. Restart the studio and check that editing still works from the local copy. YouTube access and available formats can change independently of the app.
+
+## Initial local release on this Mac
 
 | Check | Result |
 |---|---|

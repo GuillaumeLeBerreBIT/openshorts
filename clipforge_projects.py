@@ -14,7 +14,7 @@ def enabled():
     return os.environ.get("CLIPFORGE") == "1"
 
 
-def _youtube_video(url):
+def _youtube_id(url):
     try:
         parts = urlsplit(url)
     except ValueError:
@@ -26,29 +26,34 @@ def _youtube_video(url):
         path = parts.path
     elif host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}:
         if parts.path == "/watch":
-            values = parse_qs(parts.query).get("v", [])
-            return len(values) == 1 and re.fullmatch(r"[a-zA-Z0-9_-]{11}", values[0])
+            values = parse_qs(parts.query, keep_blank_values=True).get("v", [])
+            return values[0] if len(values) == 1 and re.fullmatch(r"[a-zA-Z0-9_-]{11}", values[0]) else None
         path = re.sub(r"^/(?:shorts|live|embed)/", "/", parts.path)
         if path == parts.path:
             return False
     else:
         return False
-    return re.fullmatch(r"/[a-zA-Z0-9_-]{11}/?", path)
+    match = re.fullmatch(r"/([a-zA-Z0-9_-]{11})/?", path)
+    return match.group(1) if match else None
 
 
 async def declaration(request, file):
-    """Only the multipart file can supply the recording. Keep references inert."""
-    if not file or not request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
-        raise HTTPException(400, "Upload an authorised video file. A URL is only a reference.")
+    """Accept exactly one explicit source. Optional file references stay inert."""
+    if not request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
+        raise HTTPException(400, "Upload a video or use the YouTube import form.")
     form = await request.form()
     if (len(form) != len(form.multi_items()) or
             any(k in form for k in ("url", "thumbnail_session_id", "upload_id", "webhook_url",
                                     "webhook_secret", "max_minutes", "source_start", "source_end"))):
         raise HTTPException(400, "Upload one local video without alternate inputs or callbacks.")
-    name = file.filename or ""
-    if (name.startswith(".") or re.search(r"[/\\\x00-\x1f]", name)
-            or not re.search(r"\.(mp4|m4v|mov|mkv|webm|avi|mxf|mpeg|mpg|mts|m2ts|ts|wmv|flv|3gp|3g2|asf)$", name, re.I)):
-        raise HTTPException(400, "Use a plain video filename, for example studio.mp4.")
+    importing = "youtube_url" in form
+    if (importing and ("file" in form or "reference_url" in form)) or (not importing and not file):
+        raise HTTPException(400, "Choose one upload or a single YouTube video.")
+    if file:
+        name = file.filename or ""
+        if (name.startswith(".") or re.search(r"[/\\\x00-\x1f]", name)
+                or not re.search(r"\.(mp4|m4v|mov|mkv|webm|avi|mxf|mpeg|mpg|mts|m2ts|ts|wmv|flv|3gp|3g2|asf)$", name, re.I)):
+            raise HTTPException(400, "Use a plain video filename, for example studio.mp4.")
     if form.get("acknowledged") != "true":
         raise HTTPException(400, "Confirm that you have the rights to process this video.")
     record = {"acknowledged": True}
@@ -64,7 +69,16 @@ async def declaration(request, file):
     if basis not in ("own", "permission", "public_domain", "other"):
         raise HTTPException(400, "Choose a rights basis.")
     record["rights_basis"] = basis
-    if record["reference_url"] and not _youtube_video(record["reference_url"]):
+    if importing:
+        if form.get("download_allowed") != "true":
+            raise HTTPException(400, "Confirm permission to download this video.")
+        link = form["youtube_url"]
+        video_id = _youtube_id(link.strip()) if isinstance(link, str) and len(link) <= 2048 else None
+        if not video_id:
+            raise HTTPException(400, "Paste a single YouTube video link, such as https://youtu.be/VIDEO_ID.")
+        record["download_allowed"] = True
+        record["reference_url"] = "https://www.youtube.com/watch?v=" + video_id
+    elif record["reference_url"] and not _youtube_id(record["reference_url"]):
         raise HTTPException(400, "Provide a YouTube video URL or leave the reference blank.")
     try:
         record["submission_id"] = str(uuid.UUID(str(form.get("submission_id"))))

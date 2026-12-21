@@ -120,6 +120,9 @@ ENV PATH="/app/bin:/opt/venv/bin:$PATH" FFMPEG_THREADS=2 PYTHONUNBUFFERED=1 HOME
 RUN pip install --no-deps --no-cache-dir av==18.1.1 \
     && groupadd -r studio && useradd -r -g studio -d /app studio \
     && mkdir -p uploads output && chown studio:studio /app uploads output
+# Local YouTube imports use the pinned downloader in requirements-cpu.lock.
+COPY --from=denoland/deno:bin@sha256:b507583d3c68ba69f3ed2ce5969ae5b8b70f43421c781279c7aea06435263543 /deno /usr/local/bin/deno
+RUN pip install --no-deps --no-cache-dir yt-dlp-ejs==0.8.0
 COPY fonts/ /app/fonts/
 RUN mkdir -p /usr/local/share/fonts/openshorts \
     && cp fonts/*.ttf /usr/local/share/fonts/openshorts/ \
