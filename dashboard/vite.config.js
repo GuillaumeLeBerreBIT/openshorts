@@ -8,19 +8,23 @@ import seo from './vite-plugin-seo'
 const backend = process.env.VITE_PROXY_TARGET || 'http://backend:8000'
 const renderer = process.env.VITE_RENDER_TARGET || 'http://renderer:3100'
 
+const clipforge = process.env.VITE_CLIPFORGE === '1'
+
 // https://vitejs.dev/config/
 export default defineConfig({
   // seo() runs on build only. It injects the crawler-visible homepage content
   // into #root and emits the static /alternatives pages, sitemap.xml and
   // llms.txt. See vite-plugin-seo.js.
-  plugins: [react(), seo()],
+  plugins: [react(), !clipforge && seo()],
+  // Local builds must never inherit a hosted API origin.
+  define: clipforge ? { 'import.meta.env.VITE_API_URL': '""' } : {},
   // The free tools (/youtube-transcript-generator and friends) are static
   // pages emitted by seo(); their behaviour ships as small standalone entries
   // with no React in them. vite-plugin-seo.js finds each entry's hashed file
   // name in the bundle and adds the <script> to its page.
   build: {
     rollupOptions: {
-      input: {
+      input: clipforge ? 'clipforge.html' : {
         main: 'index.html',
         'tool-transcript': 'tools/transcript.js',
         'tool-metadata': 'tools/metadata.js',
