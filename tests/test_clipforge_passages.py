@@ -1,0 +1,136 @@
+"""Public selection behavior with only the local Ollama HTTP call substituted."""
+import json
+
+import httpx
+import pytest
+
+
+@pytest.fixture
+def settings(monkeypatch):
+    for key, value in dict(CLIPFORGE="1", LLM_BASE_URL="http://host.docker.internal:11434/v1",
+                           CLIP_MIN_SECONDS="20", CLIP_MAX_SECONDS="35", CLIP_TARGET_MAX="2",
+                           CLIP_TARGET_MIN="2", CLIPFORGE_INSTRUCTIONS="Focus on discoveries").items():
+        monkeypatch.setenv(key, value)
+
+
+def test_selects_two_complete_stories_and_never_uses_model_times(settings, monkeypatch):
+    from clipforge_passages import select
+    transcript = {"segments": [
+        {"start": i * 10, "end": i * 10 + 9.8, "text": text}
+        for i, text in enumerate(["Welcome back.", "Our sponsor.", "Subscribe now.",
+                                   "A big discovery.", "It was red.", "That mattered.",
+                                   "The second discovery.", "It was blue.", "That mattered too."])]}
+
+    def rank(self, request, **kwargs):
+        prompt = json.loads(request.content)["messages"][-1]["content"]
+        assert "Focus on discoveries" in prompt
+        options = json.loads(prompt.split("PASSAGES_JSON\n")[-1])
+        picks = [{"id": "invalid", "score": 100}]
+        for opt in options:
+            score = 95 if opt["text"].startswith(("A big", "The second")) else 5
+            picks.append({"id": opt["id"], "score": score, "start": -90, "end": 999})
+        picks.append(picks[1])
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({"ratings": picks})}}]})
+
+    monkeypatch.setattr(httpx.Client, "send", rank)
+    clips = select(transcript, 90)["shorts"]
+    assert sorted((c["start"], c["end"]) for c in clips) == [(30, 59.8), (60, 89.8)]
+    assert len({c["source_window_id"] for c in clips}) == 2
+
+
+def test_natural_pause_preserves_story_instead_of_crossing_into_ad(settings):
+    from clipforge_passages import candidates
+    segments = [{"start": i * 6, "end": i * 6 + (5.2 if i % 3 == 2 else 5.9),
+                 "text": f"Part {i}."} for i in range(9)]
+    items = candidates({"segments": segments}, 54, 12, 24, 2)
+    assert [(item.start, item.end) for item in items] == [(0, 17.2), (18, 35.2), (36, 53.2)]
+
+
+def test_long_show_keeps_context_bounded_and_ranks_across_all_batches(settings, monkeypatch):
+    from clipforge_passages import select
+    transcript = {"segments": [
+        {"start": i * 25, "end": i * 25 + 23, "text": f"Example {i}."} for i in range(72)
+    ]}
+    seen = set()
+
+    def rank(self, request, **kwargs):
+        prompt = json.loads(request.content)["messages"][-1]["content"]
+        options = json.loads(prompt.split("PASSAGES_JSON\n")[-1])
+        assert len(options) <= 12
+        picks = []
+        for option in options:
+            seen.add(option["text"])
+            score = 99 if option["text"] in ("Example 1.", "Example 71.") else 65
+            picks.append({"id": option["id"], "score": score})
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({"ratings": picks})}}]})
+
+    monkeypatch.setattr(httpx.Client, "send", rank)
+    clips = select(transcript, 1800)["shorts"]
+    assert len(seen) == 72
+    assert {c["start"] for c in clips} == {25, 1775}
+
+
+def test_incomplete_or_unusable_ratings_do_not_pad_the_result(settings, monkeypatch):
+    from clipforge_passages import select
+    from llm_backend import LocalModelError
+
+    def rank(self, request, **kwargs):
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({"ratings": [
+            {"id": "p1", "score": 999}, {"id": "p2", "score": 3}, {"id": "p99", "score": 90}
+        ]})}}]})
+
+    monkeypatch.setattr(httpx.Client, "send", rank)
+    with pytest.raises(LocalModelError, match="No suitable passages"):
+        select({"segments": [{"start": 1, "end": 22, "text": "Welcome."},
+                             {"start": 28, "end": 54, "text": "Sponsored."}]}, 60)
+
+
+def test_cut_times_follow_whisper_words_even_when_segment_times_are_rounded(settings):
+    from clipforge_passages import candidates
+    words = [{"word": f"word{i}" + ("." if i % 20 == 19 else ""),
+              "start": i + .25, "end": i + .90} for i in range(80)]
+    options = candidates({"segments": [{"start": 0, "end": 81, "words": words}]}, 81, 15, 25, 3)
+    assert [(p.start, p.end) for p in options] == [
+        (.25, 19.9), (20.25, 39.9), (40.25, 59.9), (60.25, 79.9)]
+
+
+def test_one_midpoint_pick_cannot_block_two_strong_disjoint_clips(settings, monkeypatch):
+    from clipforge_passages import select
+    transcript = {"segments": [{"start": i * 10, "end": i * 10 + 9.9, "text": f"Part {i}."}
+                               for i in range(6)]}
+    # A short tail after a gap prevents a full partition. The picker must
+    # compare overlapping alternatives instead of using a clean partition.
+    transcript["segments"].append({"start": 64, "end": 69, "text": "Goodbye."})
+
+    def rank(self, request, **kwargs):
+        options = json.loads(json.loads(request.content)["messages"][-1]["content"].split("PASSAGES_JSON\n")[-1])
+        assert any(option["text"].startswith("Part 1.") for option in options)
+        picks = [{"id": option["id"], "score": 99 if option["text"].startswith("Part 1.") else 90}
+                 for option in options]
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({"ratings": picks})}}]})
+
+    monkeypatch.setattr(httpx.Client, "send", rank)
+    clips = select(transcript, 69)["shorts"]
+    assert sorted((c["start"], c["end"]) for c in clips) == [(0, 29.9), (30, 59.9)]
+
+
+def test_short_closing_line_before_a_new_topic_does_not_hide_the_new_opening(settings):
+    from clipforge_passages import candidates
+    spans = [(0, 5, "Start with seeds."), (5, 10, "They grew in May."),
+             (10, 15, "And the plants"), (15, 17, "finally flowered."),
+             (17, 20, "Here is a compost trick."), (20, 23, "Use a bin."),
+             (23, 31, "Keep it nearby.")]
+    items = candidates({"segments": [dict(start=a, end=b, text=text) for a, b, text in spans]},
+                       31, 10, 25, 2)
+    assert any(p.start == 17 and p.end == 31 for p in items)
+
+
+def test_complete_partition_avoids_repeating_the_same_story_to_the_model(settings):
+    from clipforge_passages import candidates
+    spans = [(0, 3), (3.4, 6), (6.6, 9.5), (10, 14), (14.5, 18),
+             (18.5, 22.3), (22.9, 26.6), (26.6, 32.3), (32.3, 35),
+             (35.2, 38), (38.4, 40), (40.5, 44), (44.5, 48), (48.5, 50)]
+    transcript = {"segments": [dict(start=a, end=b, text=f"Part {i}.")
+                               for i, (a, b) in enumerate(spans)]}
+    items = candidates(transcript, 50, 10, 25, 2)
+    assert [(p.start, p.end) for p in items] == [(0, 18), (18.5, 35), (35.2, 50)]

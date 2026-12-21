@@ -1,0 +1,49 @@
+#!/bin/sh
+# A login-session job, started and stopped by ClipForge. No login item.
+set -eu
+umask 077
+PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH OLLAMA_HOST=127.0.0.1:11434
+label=local.clipforge.ollama
+log="$HOME/Library/Logs/ClipForge/ollama.log"
+managed() { launchctl list "$label" >/dev/null 2>&1; }
+ready() { curl --noproxy '*' -fsS --max-time 2 "http://$OLLAMA_HOST/api/version" >/dev/null 2>&1; }
+case "${1:-}" in
+  stop)
+    if managed; then launchctl remove "$label"; fi
+    exit ;;
+  status)
+    if ready; then
+      if managed; then echo 'Ollama on this Mac (managed by ClipForge)'; else echo 'Ollama on this Mac (external)'; fi
+      ollama list
+      ollama ps
+    else
+      echo 'Local Ollama is stopped.'
+    fi
+    exit ;;
+  start) ;;
+  *) echo 'Usage: bin/clipforge-ollama start|stop|status' >&2; exit 2 ;;
+esac
+if ! command -v ollama >/dev/null 2>&1; then
+  echo 'Install Ollama with brew install ollama, then start ClipForge again.' >&2
+  exit 1
+fi
+if ! ready && ! managed; then
+  mkdir -p "$(dirname "$log")"
+  launchctl submit -l "$label" -o "$log" -e "$log" -- /usr/bin/env \
+    OLLAMA_HOST="$OLLAMA_HOST" OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1 \
+    OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_MAX_LOADED_MODELS=1 \
+    "$(command -v ollama)" serve
+fi
+i=0
+until ready; do
+  i=$((i + 1))
+  if [ "$i" -gt 30 ]; then
+    echo "Could not start Ollama. Check $log and port 11434." >&2
+    exit 1
+  fi
+  sleep 1
+done
+if [ -n "${2:-}" ] && ! ollama show "$2" >/dev/null 2>&1; then
+  ollama pull "$2"
+fi

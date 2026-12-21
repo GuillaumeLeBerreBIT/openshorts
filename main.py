@@ -3310,7 +3310,7 @@ def score_batch_size():
 
 
 def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
-    """Two-pass clip selection: score transcript windows, then detail the best.
+    """Rank timed passages in ClipForge. Upstream uses two-pass window selection.
 
     Windowing gives even coverage on long videos (a single call over the whole
     transcript clusters picks near the start), and the cheap scoring pass keeps
@@ -3321,14 +3321,18 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
     stream's own viewers clipped. They are shown to both passes on the windows
     that hold them, and the hottest windows are guaranteed a shortlist slot.
     """
+    if llm_backend.clipforge():
+        if not llm_backend.active():
+            raise llm_backend.LocalModelError("Start local Ollama using the ClipForge launcher.")
+        import clipforge_passages
+        return clipforge_passages.select(transcript_result, video_duration)
+
     language = str(transcript_result.get('language') or 'unknown')
     if llm_backend.active():
         # Self-hosted text model: no Google key needed for this stage.
         client = None
         model_name = llm_backend.model_name()
         print(f"\U0001f916  Analyzing with local LLM at {llm_backend.base_url()} (2-pass: score → detail)...")
-    elif llm_backend.clipforge():
-        raise RuntimeError("Configure local Ollama at http://ollama:11434/v1 with a downloaded model.")
     else:
         print("\U0001f916  Analyzing with Gemini (2-pass: score → detail)...")
         api_key = os.getenv("GEMINI_API_KEY")
@@ -3480,21 +3484,6 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
         if len(groups) > 1:
             shorts.sort(key=lambda s: float(s.get("start") or 0))
 
-        def usable(shorts):
-            if not llm_backend.clipforge():
-                return shorts
-            # Small models can invent timestamps. Discard impossible ranges
-            # before they displace a valid pick, and give word snapping an
-            # in-bounds fallback even when the last word is far from the cut.
-            shorts = [s for s in shorts if 0 <= s["start"] < video_duration
-                      and s["start"] < s["end"] and math.isfinite(s["end"])]
-            for s in shorts:
-                s["start"] = min(s["start"], max(0, video_duration - min_secs))
-                s["end"] = min(video_duration, s["start"] + max_secs,
-                               max(s["end"], s["start"] + min_secs))
-            return shorts
-
-        shorts = usable(shorts)
         # The floor lived only in the prompt, and a prompt is not a contract:
         # the model regularly returned half of it and the job shipped that.
         # The windows it passed over are the cheap second chance — they are
@@ -3512,7 +3501,6 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
                     client, model_name, spare,
                     _detail_prompt_for(missing, max(missing, len(spare))),
                     gemini_worker.DetailResponse, "shorts", costs, "detail-floor")
-                extra = usable(extra)
                 if extra:
                     shorts = sorted(shorts + extra,
                                     key=lambda s: float(s.get("start") or 0))
@@ -3533,20 +3521,13 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
             # 0.4-0.5 s on 8 talks, 21-sep-2026, so the snap reaches it).
             s["proposed"] = [s.get("start", 0), s.get("end", 0)]
             ns, ne = snap_clip_to_words(s.get("start", 0), s.get("end", 0), words, video_duration,
-                                        min_duration=min_secs, max_duration=max_secs,
-                                        prefer_sentences=llm_backend.clipforge())
+                                        min_duration=min_secs, max_duration=max_secs)
             s["start"], s["end"] = ns, ne
         deduped = dedupe_overlapping(shorts)
         if len(deduped) < len(shorts):
             print(f"   Dropped {len(shorts) - len(deduped)} clip(s) overlapping a "
                   f"better-scored one.")
             shorts = deduped
-
-        if llm_backend.clipforge():
-            for clip in shorts:
-                for key in ("viral_hook_text", "video_title_for_youtube_short"):
-                    clip[key] = hook_grounding.local_excerpt(
-                        transcript_result, clip["start"], clip["end"], clip.get(key))
 
         # Aggregate cost across both passes.
         cost_analysis = None
@@ -3558,7 +3539,7 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
                 "total_cost": sum(c.get("total_cost", 0) for c in costs),
                 "model": model_name,
             }
-            if not llm_backend.clipforge() and llm_route.wants("clips"):
+            if llm_route.wants("clips"):
                 # Who answered each call, at what real cost, and why Gemini
                 # answered the ones it did: the before/after of the routing.
                 cost_analysis.update(llm_route.summarize(costs))
@@ -3570,9 +3551,6 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
             print(f"\U0001f4b0 Total cost ({model_name}, 2-pass, {len(costs)} calls): ${cost_analysis['total_cost']:.6f}")
 
         if not shorts:
-            if llm_backend.clipforge():
-                raise llm_backend.LocalModelError(
-                    "No usable clips found. Try a recording with clearer speech or a shorter clip length.")
             print("⚠️ 2-pass returned no clips.")
             return None
 
@@ -3585,11 +3563,7 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None):
         # reason instead of a generic "no clips found".
         print(f"🚫 {e}")
         raise
-    except llm_backend.LocalModelError:
-        raise
     except Exception as e:
-        if llm_backend.clipforge():
-            raise RuntimeError("Local clip selection failed. Check Ollama and retry with fewer clips.") from None
         print(f"❌ Gemini Error: {e}")
         return None
 

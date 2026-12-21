@@ -2,8 +2,17 @@
 set -eu
 cd "$(dirname "$0")"
 umask 077
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+export CLIPFORGE_MODEL="${CLIPFORGE_MODEL:-gemma3:12b}"
+native() { ./bin/clipforge-ollama "$@"; }
 compose() { docker compose -p clipforge -f compose.clipforge.yaml "$@"; }
 
+case "${1:-start}" in
+  stop) native stop ;;
+  status) native status ;;
+  start|rebuild|logs) ;;
+  *) echo "Usage: ./clipforge [start|stop|status|logs|rebuild]" >&2; exit 2 ;;
+esac
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   echo "ClipForge needs Docker Desktop with Docker Compose installed." >&2
   exit 1
@@ -24,10 +33,11 @@ fi
 
 case "${1:-start}" in
   stop) compose down; exit ;;
-  logs) compose logs --tail=100 -f; exit ;;
+  logs)
+    echo "Ollama log: $HOME/Library/Logs/ClipForge/ollama.log"
+    compose logs --tail=100 -f studio; exit ;;
   status) compose ps; exit ;;
-  start|rebuild) ;;
-  *) echo "Usage: ./clipforge [start|stop|status|logs|rebuild]" >&2; exit 2 ;;
+
 esac
 if [ "$(df -Pk . | awk 'END {print $4}')" -lt 10485760 ]; then
   echo "Less than 10 GiB free. Leave space for models, uploads, edits and exports." >&2
@@ -46,13 +56,18 @@ mkdir -p .clipforge/uploads .clipforge/output .cache/clipforge/whisper-base
     mv "$file.part" "$file"
   done < ../../bin/clipforge-models.sha256
 )
-docker volume create clipforge-models >/dev/null
-compose up -d --wait ollama
-if ! compose exec -T ollama ollama show qwen2.5:3b >/dev/null 2>&1; then
-  compose exec -T ollama ollama pull qwen2.5:3b
-fi
+case "$CLIPFORGE_MODEL" in
+  *cloud*|*[!a-z0-9._:-]*|-*) echo "Select a local Ollama model tag." >&2; exit 1 ;;
+esac
+native start "$CLIPFORGE_MODEL"
 if [ "${1:-}" = rebuild ]; then compose build studio; fi
 compose up -d --wait studio
+if ! compose exec -T studio curl --noproxy '*' -fsS --max-time 8 \
+  http://host.docker.internal:11434/api/show -d "{\"model\":\"$CLIPFORGE_MODEL\"}" -o /dev/null; then
+  echo "The studio could not reach $CLIPFORGE_MODEL on this Mac. Check Docker Desktop and ./clipforge status." >&2
+  exit 1
+fi
 curl --noproxy '*' -fsS --retry 3 http://127.0.0.1:5175/ -o /dev/null
+echo "Local Ollama model: $CLIPFORGE_MODEL"
 echo "ClipForge is ready at http://127.0.0.1:5175"
 echo "Close this terminal whenever you like. Run ./clipforge stop to shut down."

@@ -97,7 +97,7 @@ def test_inherited_provider_settings_cannot_override_local_mode(clipforge, monke
 
     def ollama(request):
         assert request.headers["authorization"] == "Bearer ollama"
-        assert json.loads(request.content)["model"] == "qwen2.5:3b"
+        assert json.loads(request.content)["model"] == "gemma3:12b"
         return completion('{"windows": []}')
 
     serve(monkeypatch, ollama)
@@ -120,7 +120,7 @@ def test_missing_local_model_never_falls_back_to_gemini(clipforge, monkeypatch):
         main.get_viral_clips({"language": "en", "segments": []}, 60)
 
 
-def test_local_picker_keeps_valid_clip_when_top_proposal_is_outside_video(
+def test_local_picker_keeps_valid_passage_when_model_returns_an_unknown_id(
         clipforge, monkeypatch, capsys):
     main = pytest.importorskip("main")
     monkeypatch.setenv("CLIP_TARGET_MIN", "1")
@@ -129,28 +129,21 @@ def test_local_picker_keeps_valid_clip_when_top_proposal_is_outside_video(
     monkeypatch.setenv("CLIP_MAX_SECONDS", "30")
     monkeypatch.setenv("CLIPFORGE_INSTRUCTIONS", "Highlight the invention")
     transcript = {"language": "en", "segments": [
-        {"start": 0, "end": 45, "text": "Unpublished interview."},
+        {"start": 4, "end": 28, "text": "Unpublished interview."},
     ]}
 
     def ollama(request):
         prompt = json.loads(request.content)["messages"][-1]["content"]
         assert "Highlight the invention" in prompt
         assert "Unpublished interview." in prompt
-        if "CANDIDATE_WINDOWS_JSON" not in prompt:
-            return completion('{"windows": [{"id":"window_001","start":0,"end":45,'
-                              '"score":86,"reason":"Interesting."}]}')
-        clip = {"start": 2, "end": 23, "source_window_id": "window_001",
-                "predicted_score": 86, "video_description_for_tiktok": "",
-                "video_description_for_instagram": "", "video_title_for_youtube_short": "",
-                "viral_hook_text": "The missing piece"}
-        impossible = dict(clip, start=51, end=74, predicted_score=96)
-        return completion(json.dumps({"shorts": [impossible, clip]}))
+        return completion(json.dumps({"ratings": [
+            {"id": "p999", "score": 96}, {"id": "p1", "score": 86, "start": 2, "end": 23}]}))
 
     serve(monkeypatch, ollama)
     result = main.get_viral_clips(transcript, 45)
-    assert [(s["start"], s["end"]) for s in result["shorts"]] == [(2, 23)]
+    assert [(s["start"], s["end"]) for s in result["shorts"]] == [(4, 28)]
     logs = capsys.readouterr().out
-    assert "Unpublished" not in logs and "The missing piece" not in logs
+    assert "Unpublished" not in logs
 
 
 def test_picker_reports_missing_local_model_without_leaking_transcript(

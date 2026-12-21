@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Monitor, Upload, Youtube, Film, ArrowRight, SlidersHorizontal, FileVideo2, ArrowLeft, ChevronRight, RefreshCw, Loader2, Trash2, FolderOpen } from 'lucide-react'
+import { useAuth } from './contexts/AuthContext'
 import { apiJson } from './lib/api'
 import ClipReview from './components/ClipReview'
 import { clipProgress, MAX_CLIPS_PER_VIDEO } from './lib/clipProgress'
@@ -12,6 +13,7 @@ const rights = {
 }
 
 function NewProject({ onCreated }) {
+  const { localLlm } = useAuth()
   const [youtube, setYoutube] = useState(false)
   const [link, setLink] = useState('')
   const [file, setFile] = useState(null)
@@ -141,7 +143,7 @@ function NewProject({ onCreated }) {
             <label className="flex items-center gap-2"><input className="size-4 accent-brass" type="checkbox" name="captions" defaultChecked/>Captions</label>
             <label className="flex items-center gap-2"><input className="size-4 accent-brass" type="checkbox" name="auto_hook" defaultChecked/>Auto hook</label>
           </div>
-          <p className="text-muted leading-relaxed text-xs">Whisper transcribes the audio and Ollama selects moments. Both run locally on this computer.</p>
+          <p className="text-muted leading-relaxed text-xs">Whisper transcribes your audio. {localLlm?.model || 'Ollama'} ranks passages on this Mac. Cut times follow the spoken words.</p>
         </div>
         <div className="md:col-span-2 p-5 sm:px-7 border-t border-rule flex flex-wrap items-center justify-between gap-5">
           <label className="flex gap-3 items-start max-w-xl">

@@ -61,7 +61,7 @@ def base_url() -> str:
 
 
 def model_name() -> str:
-    default = "qwen2.5:3b" if clipforge() else DEFAULT_MODEL
+    default = "gemma3:12b" if clipforge() else DEFAULT_MODEL
     return (os.environ.get("LLM_MODEL") or "").strip() or default
 
 
@@ -146,7 +146,7 @@ def generate_json(prompt: str, schema: Type[BaseModel], model: Optional[str] = N
     base = base_url()
     model = model or model_name()
     if clipforge() and not _local_ollama(base, model):
-        raise LocalModelError("Configure local Ollama at http://ollama:11434/v1 with a downloaded model.")
+        raise LocalModelError("Configure local Ollama with a downloaded model using the ClipForge launcher.")
     try:
         return _request_json(f"{base}/chat/completions", prompt, schema, model)
     except httpx.RequestError as exc:

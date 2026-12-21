@@ -19,7 +19,7 @@ async function studio(t, projects = []) {
   const page = await browser.newPage()
   t.after(() => page.close())
   page.setDefaultTimeout(3000)
-  await page.route('**/api/config', route => route.fulfill({ json: {} }))
+  await page.route('**/api/config', route => route.fulfill({ json: { localLlm: { model: 'test-model:local' } } }))
   await page.route('**/api/clipforge/projects', route => route.fulfill({ json: projects }))
   await page.goto(url)
   return page
@@ -27,6 +27,7 @@ async function studio(t, projects = []) {
 
 test('the creator must authorise an upload and can correct rejected media', async t => {
   const page = await studio(t)
+  await page.getByText(/test-model:local ranks passages/).waitFor()
   const submit = page.getByRole('button', { name: 'Generate clips' })
   await page.getByLabel('Source video').setInputFiles({
     name: 'interview.mp4', mimeType: 'video/mp4', buffer: Buffer.from('invalid'),
