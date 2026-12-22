@@ -68,6 +68,8 @@ def review(transcript, media_path, clips):
         return
     try:
         from faster_whisper import WhisperModel
+        from clipforge_profiles import spelling, vocabulary
+        correct = spelling()
         from transcribe_backends import whisper_cpu_threads
         from subtitles import merge_continuation_words
         model = WhisperModel(path, device="cpu", compute_type="int8",
@@ -85,11 +87,13 @@ def review(transcript, media_path, clips):
             audio = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
             segments, _ = model.transcribe(audio, language="en", word_timestamps=True,
                                             beam_size=5, temperature=0, vad_filter=False,
-                                            condition_on_previous_text=False)
+                                            condition_on_previous_text=False, hotwords=vocabulary() or None)
             checked = merge_continuation_words([
                 dict(word=w.word, probability=float(w.probability),
                      start=float(passage.start + w.start), end=float(passage.start + w.end))
                 for s in segments for w in s.words or []])
+            for word in checked:
+                word["word"] = correct(word["word"])
             count = reconcile(transcript, passage.start, passage.end, checked)
             print(f"Verified {count} caption correction(s) for clip {index}.")
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):

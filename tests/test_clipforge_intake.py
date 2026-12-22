@@ -226,3 +226,19 @@ echo too-large > "$2"
     assert youtube(client).status_code == 413
     assert client.get(PROJECTS).json() == []
     assert not list((tmp_path / 'uploads').iterdir())
+
+
+def test_profile_choices_survive_in_the_local_library(client, video):
+    for profile in ('gaming', 'esports', 'podcast', 'education', 'entertainment', 'custom'):
+        options = dict(profile=profile, instructions='Show the decisive moment.',
+                       vocabulary='HLE, G2, Caps')
+        if profile in ('gaming', 'esports'):
+            options.update(game='league', game_layout='screen')
+        result = submit(client, declaration(**options), content=video)
+        assert result.status_code == 200, result.text
+        project = next(x for x in client.get(PROJECTS).json()
+                       if x['job_id'] == result.json()['job_id'])
+        assert all(project[k] == v for k, v in options.items())
+    for bad in [dict(profile='unknown'), dict(game='league'), dict(profile='custom'),
+                dict(profile='gaming', game_layout='invalid'), dict(vocabulary='x'*401)]:
+        assert submit(client, declaration(**bad), content=video).status_code == 400

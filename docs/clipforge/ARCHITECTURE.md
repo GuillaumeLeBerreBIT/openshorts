@@ -19,6 +19,14 @@ The existing queue runs transcription, selection and rendering. Ollama receives 
 
 For explicit imports, the server validates the download acknowledgement, extracts a single video ID and constructs a fresh HTTPS watch URL. [The importer](../../clipforge_youtube.py) runs yt-dlp with the YouTube extractor only, no playlists, no user configuration and a time limit. It selects compatible HTTPS MP4 video up to 1080 pixels tall and audio. A temporary directory holds the tracks for merging. The resulting file enters the upload size and media checks before the job is queued. Generic URL processing stays disabled. Optional references on file uploads never trigger downloads.
 
+## Game profiles and per-project vocabulary
+
+[Profile settings](../../clipforge_profiles.py) persist with the local project. The queue passes settings to the individual worker. Older projects and requests with omitted profiles use Podcast. English and multilingual speech recognition accept spelling hints. Only explicit word pairs change recognised text deterministically. Reusing settings copies no media or permissions.
+
+[Game analysis](../../clipforge_game.py) samples the centre of the video at two frames per second. It combines changes in brightness with the rise in audio level relative to recent seconds, speech cues and coverage across the recording. It can add windows without commentary. The shortlist holds up to five times the requested count, with a minimum budget of twelve. In batches of up to three, Tesseract reads the first available frame near each peak and local Ollama sees a before-and-after image alongside commentary and activity. No remote vision service is used. A rejected vision request falls back to observations and text. The chosen moment records its peak, motion, audio rise, OCR excerpt and whether vision was used. Frames are sampled evidence. There is no game telemetry or guaranteed event detection.
+
+For vertical gameplay, seven samples support edge face detection. The renderer keeps a full-width version of the screen and reserves space for the detected cameras, opening question and subtitles. Camera crops stay fixed for a cut. Re-rendering resolves the saved project in the output directory. Explicit editor framing overrides take priority. Standard profiles retain the speech and speaker pipeline below.
+
 ## Passage selection
 
 [Audio analysis](../../clipforge_speech.py) measures mono audio energy every 20 ms. Near Whisper word boundaries the picker looks for a sustained dip relative to the surrounding speech. This can reveal a pause even if Whisper includes the silence in the next word. Candidate cuts prefer punctuation and quiet transitions, leave room for trailing syllables, and stay inside the requested length. If the audio scan or word timings are unavailable the selector uses transcript boundaries alone.

@@ -2,6 +2,10 @@
 
 OpenShorts copyright (c) 2024 OpenShorts. See [LICENSE](../../LICENSE) and [NOTICE](../../NOTICE). The [commercial license](../../cloud/LICENSE) covers cloud separately. Billing stays disabled. No MoneyPrinterTurbo code, music or assets were added. Existing font notices include Archivo Black and Montserrat OFL files. Recheck all fonts including Anton and Noto Serif, model weights, Ultralytics, Remotion, FFmpeg builds and transitive dependencies before redistribution or commercial use. This personal build does not establish commercial clearance.
 
+## Gameplay text recognition
+
+The personal Docker image installs [Tesseract OCR](https://github.com/tesseract-ocr/tesseract) and English [trained data](https://github.com/tesseract-ocr/tessdata) through the distribution packages `tesseract-ocr` and `tesseract-ocr-eng`. See the upstream Apache 2.0 licences and the Debian copyright notices under `/usr/share/doc/` in the image. No gameplay, creator footage or game assets are bundled with the source.
+
 ## Local runtime
 
 The studio image retains the root license and notice and the separate license in `cloud/`. The upstream engine imports helpers including queue_mode, scopes and owner_cache. The commercial license allows personal or internal self-hosting under its terms. Review its restrictions before distributing this image or offering access to other people.

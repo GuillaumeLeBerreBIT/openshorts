@@ -119,7 +119,7 @@ def _is_format_rejection(resp: httpx.Response) -> bool:
 
 
 def generate_json(prompt: str, schema: Type[BaseModel], model: Optional[str] = None,
-                  ) -> Tuple[dict, Optional[dict]]:
+                  *, images=()) -> Tuple[dict, Optional[dict]]:
     """One chat completion that must come back as JSON matching ``schema``.
 
     Returns ``(parsed_dict, cost_analysis)`` in the exact shape
@@ -148,7 +148,9 @@ def generate_json(prompt: str, schema: Type[BaseModel], model: Optional[str] = N
     if clipforge() and not _local_ollama(base, model):
         raise LocalModelError("Configure local Ollama with a downloaded model using the ClipForge launcher.")
     try:
-        return _request_json(f"{base}/chat/completions", prompt, schema, model)
+        if images and not _local_ollama(base, model):
+            raise LocalModelError("Game frames require a local Ollama model.")
+        return _request_json(f"{base}/chat/completions", prompt, schema, model, images)
     except httpx.RequestError as exc:
         if not clipforge():
             raise
@@ -164,13 +166,17 @@ def generate_json(prompt: str, schema: Type[BaseModel], model: Optional[str] = N
         ) from None
 
 
-def _request_json(url: str, prompt: str, schema: Type[BaseModel], model: str):
+def _request_json(url: str, prompt: str, schema: Type[BaseModel], model: str, images=()):
     import gemini_worker
 
     messages = [
         {"role": "system", "content": "You answer with a single JSON object and nothing else."},
         {"role": "user", "content": prompt},
     ]
+    if images:
+        messages[-1]["content"] = [{"type": "text", "text": prompt}] + [
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + image}}
+            for image in images]
     last_rejection: Optional[str] = None
     with _client() as client:
         for fmt in _response_formats(schema):

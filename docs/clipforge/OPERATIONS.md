@@ -44,6 +44,18 @@ YouTube import contacts YouTube over the internet after you press **Generate cli
 4. Read the transcript and play the clips. Check the speaker, wording, timing and framing yourself. Scores are estimates. Click a title to rename it. Use **Trim** to edit the boundaries and re-render, **Hook** for opening text and **Captions** for styling. Wait for edits to finish before downloading.
 5. Download one MP4 or select clips and download the ZIP. Removing a clip keeps the source and other clips. Deleting a project removes its local source, permission record and outputs. Neither action removes browser downloads or backups.
 
+## Content profiles
+
+Choose **Gaming** for plays and reactions or **Esports analysis** for the reasoning behind a pick, a fight or an objective. Start with three 20–45 second clips. The default game is **League of Legends**. Use **Other games** and add the names you want recognised for a different title.
+
+* In **Names and terms**, enter comma-separated spelling hints such as `Fnatic, G2, Razork, Sylas` (400 characters total). League already includes common names, champions, roles and objectives. Hints can help both Whisper passes and Gemma but can also bias recognition, especially with several voices. Keep the list relevant to the match.
+* For a recurring single-word mistake use `Silas=Sylas`. This replaces the whole word regardless of case, preserving timing and punctuation. It applies to every occurrence on a new transcription. Avoid ambiguous corrections such as `queue=Q` when the recording also talks about matchmaking.
+* Under **Gaming layout**, **Auto** looks for up to two stable facecams near the edges. **Full game only** works well for clean gameplay. Choose a corner if Auto misses a fixed camera. Inspect the result on a phone. Full-screen details may be tiny and moving webcams can leave a crop.
+* Edit the brief to specify what to keep, for example “Start before the Baron fight. Include the steal and the reaction. Skip the replay.” Use **Reuse a profile** to copy a saved project's brief, niche, layout and terms. Choose a source and confirm its permissions separately.
+* **Podcast** prioritises self-contained stories, **Educational** looks for an explanation and example, and **Entertainment** looks for setups and punchlines. **Custom** requires a brief. These four profiles use the speech picker and standard framing. To customise a gaming brief, edit it while keeping a game profile selected.
+
+Before export, verify the opening question, names, scoreboard, start and ending. A score reflects the model's preference. A loud reaction can refer to an earlier play, and a quiet play can be missed. Source permissions, including permission to republish third-party match footage, remain your responsibility.
+
 ## Files and backup
 
 The hidden `.clipforge/` folder holds private data. Use Command-Shift-period to see it in Finder. `uploads/` contains normalised recordings. Each `output/<job-id>/` contains a hidden project record, metadata, transcript data, editing files and renders. Keep both directories together. The library persists until you delete projects. Monitor usage with `du -sh .clipforge/*`.

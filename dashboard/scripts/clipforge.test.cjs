@@ -177,3 +177,50 @@ test('YouTube import is explicit, needs download permission and never sends an u
   assert(await page.getByLabel('Source video').isVisible())
   assert(!(await page.getByLabel(/I confirm/).isChecked()))
 })
+
+test('gaming and esports keep their own brief and expose the game layout', async t => {
+  const page = await studio(t)
+  const profile = page.getByLabel('Content profile')
+  await profile.selectOption('esports')
+  const brief = page.getByLabel('What should ClipForge look for?')
+  assert.match(await brief.inputValue(), /draft/)
+  await brief.fill('Find every Baron fight')
+  await page.getByLabel('Game or niche').selectOption('league')
+  await page.getByLabel('Gaming layout').selectOption('screen')
+  await profile.selectOption('podcast')
+  assert.equal(await page.getByLabel('Gaming layout').count(), 0)
+  assert.match(await brief.inputValue(), /podcast/)
+  await profile.selectOption('esports')
+  assert.equal(await brief.inputValue(), 'Find every Baron fight')
+  await page.getByLabel('Names and terms').fill('Zeus, Gumayusi')
+  await page.getByRole('button', { name: 'YouTube' }).click()
+  await page.getByLabel('YouTube video URL').fill('https://youtu.be/abcd1234XYZ')
+  await page.getByLabel('Project name').fill('Match')
+  await page.getByLabel('Rights basis').selectOption('permission')
+  await page.getByLabel(/I confirm/).check()
+  await page.route('**/api/process', route => route.fulfill({ status: 400, json: { detail: 'Fixture' } }))
+  const request = page.waitForRequest('**/api/process')
+  await page.getByRole('button', { name: 'Generate clips' }).click()
+  const upload = await request
+  const body = await new Response(upload.postDataBuffer(), {
+    headers: { 'Content-Type': upload.headers()['content-type'] },
+  }).formData()
+  assert.equal(body.get('profile'), 'esports')
+  assert.equal(body.get('game'), 'league')
+  assert.equal(body.get('game_layout'), 'screen')
+  assert.equal(body.get('vocabulary'), 'Zeus, Gumayusi')
+})
+
+test('reuse a niche vocabulary and brief without copying the old permissions or recording', async t => {
+  const page = await studio(t, [{ job_id: 'prior', project_name: 'T1 review', status: 'completed',
+    profile: 'esports', game: 'league', game_layout: 'screen', vocabulary: 'Gumayusi',
+    instructions: 'Pick the lane swaps', acknowledged: true, rights_basis: 'own', created_at: 1700000000 }])
+  await page.getByLabel('Reuse a profile').selectOption('prior')
+  assert.equal(await page.getByLabel('Content profile').inputValue(), 'esports')
+  assert.equal(await page.getByLabel('Names and terms').inputValue(), 'Gumayusi')
+  assert.equal(await page.getByLabel('What should ClipForge look for?').inputValue(), 'Pick the lane swaps')
+  assert.equal(await page.getByLabel('Gaming layout').inputValue(), 'screen')
+  assert.equal(await page.getByLabel('Rights basis').inputValue(), '')
+  assert.equal(await page.getByLabel('Project name').inputValue(), '')
+  assert.equal(await page.getByLabel(/I confirm/).isChecked(), false)
+})

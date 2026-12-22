@@ -418,7 +418,14 @@ def run_whisper_transcription(media_path, **params):
 
 
 def _transcribe_with_whisper(media_path):
-    segments, info = run_whisper_transcription(media_path, **WHISPER_TRANSCRIBE_PARAMS)
+    from clipforge_profiles import spelling, vocabulary
+    correct = spelling()
+    params = WHISPER_TRANSCRIBE_PARAMS.copy()
+    if os.getenv("CLIPFORGE") == "1":
+        hints = vocabulary()
+        if hints:
+            params["hotwords"] = hints
+    segments, info = run_whisper_transcription(media_path, **params)
 
     out_segments = []
     text_parts = []
@@ -429,13 +436,17 @@ def _transcribe_with_whisper(media_path):
                 if os.getenv("CLIPFORGE_ENGLISH_REVIEW") and hasattr(w, "probability") else {})}
             for w in (segment.words or [])
         ]
+        words = merge_continuation_words(words)
+        for word in words:
+            word["word"] = correct(word["word"])
+        text = correct(segment.text)
         out_segments.append({
             "start": float(segment.start),
             "end": float(segment.end),
-            "text": segment.text,
-            "words": merge_continuation_words(words),
+            "text": text,
+            "words": words,
         })
-        text_parts.append(segment.text.strip())
+        text_parts.append(text.strip())
 
     return {
         "text": " ".join(part for part in text_parts if part),

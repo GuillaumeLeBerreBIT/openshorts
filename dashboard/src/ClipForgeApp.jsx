@@ -12,16 +12,68 @@ const rights = {
   other: 'Other lawful basis',
 }
 
-function NewProject({ onCreated }) {
+const profiles = {
+  gaming: ['Gaming', 'Find standout plays and genuine reactions. Include the build-up, the action and what happens next. Skip downtime and promos.'],
+  esports: ['Esports analysis', 'Find decisive draft choices, predictions or teamfights. Keep the reasoning and the consequence together. Skip introductions and ads.'],
+  podcast: ['Podcast', 'Find self-contained podcast moments with a strong opening. Keep enough context to understand the speaker and end on a complete thought.'],
+  education: ['Educational', 'Choose one practical lesson per clip. Keep the example and the result together.'],
+  entertainment: ['Entertainment', 'Keep the setup, surprise and reaction together. End after the punchline.'],
+  custom: ['Custom', ''],
+}
+const layouts = {
+  auto: 'Auto · detect facecams', screen: 'Full game only',
+  'top-left': 'Camera at top left', 'top-right': 'Camera at top right',
+  'bottom-left': 'Camera at bottom left', 'bottom-right': 'Camera at bottom right',
+}
+
+function LayoutPreview({ layout }) {
+  const corner = layout !== 'auto' && layout !== 'screen'
+  return <svg viewBox="0 0 54 96" width="48" height="86" aria-hidden="true" className="shrink-0 text-brass">
+    <rect x="1" y="1" width="52" height="94" rx="6" stroke="currentColor" fill="none" opacity=".55"/>
+    {layout !== 'screen' && <g opacity=".8">
+      <rect x="5" y="5" width="44" height="22" rx="3" fill="currentColor" opacity=".2"/>
+      <circle cx="27" cy="14" r="4" fill="currentColor"/>
+      <path d="M19 24q8-11 16 0" fill="currentColor"/>
+    </g>}
+    <g transform={layout === 'screen' ? 'translate(0 -7)' : undefined}>
+      <rect x="4" y="37" width="46" height="26" rx="2" fill="currentColor" opacity=".18"/>
+      <path d="M8 59V41H46ZM8 59H46V41" fill="none" stroke="currentColor" opacity=".8"/>
+      {corner && <rect x={layout.endsWith('left') ? 4 : 37} y={layout.startsWith('top') ? 37 : 55} width="13" height="8" fill="currentColor"/>}
+    </g>
+    <path d="M12 75h30M18 80h18" stroke="currentColor" strokeWidth="2"/>
+  </svg>
+}
+
+function NewProject({ onCreated, projects }) {
   const { localLlm } = useAuth()
   const [youtube, setYoutube] = useState(false)
   const [link, setLink] = useState('')
   const [file, setFile] = useState(null)
+  const [profile, setProfile] = useState('gaming')
+  const [game, setGame] = useState('league')
+  const [layout, setLayout] = useState('auto')
+  const [drafts, setDrafts] = useState({})
+  const gaming = ['gaming', 'esports'].includes(profile)
+  const draft = drafts[profile] || {}
+  const update = fields => setDrafts(old => ({ ...old, [profile]: { ...old[profile], ...fields } }))
   const hasSource = youtube ? Boolean(link.trim()) : Boolean(file)
   const [confirmed, setConfirmed] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [submission, setSubmission] = useState(() => crypto.randomUUID())
+
+  const saved = projects?.filter(item => Object.hasOwn(profiles, item.profile)) || []
+
+  function reuse(id) {
+    const item = saved.find(project => project.job_id === id)
+    if (!item) return
+    setProfile(item.profile)
+    if (['gaming', 'esports'].includes(item.profile)) {
+      setGame(item.game)
+      setLayout(item.game_layout)
+    }
+    setDrafts(old => ({ ...old, [item.profile]: { brief: item.instructions, vocabulary: item.vocabulary } }))
+  }
 
   function selectSource(useYoutube) {
     if (useYoutube === youtube) return
@@ -91,7 +143,7 @@ function NewProject({ onCreated }) {
               <p id="import-help" className="text-muted text-xs leading-relaxed">
                 Paste one video you’re allowed to download. ClipForge contacts YouTube when you generate clips and saves a local copy. No sign-in, playlists or live streams.
               </p>
-              <p className="text-muted text-xs">With speech · 45 seconds minimum · 2 GB maximum</p>
+              <p className="text-muted text-xs">{gaming ? 'Gameplay or commentary' : 'With speech'} · 45 seconds minimum · 2 GB maximum</p>
             </div>
           ) : (
             <label className="relative flex flex-col items-center justify-center gap-2 py-7 px-4 rounded-card border border-dashed border-brass/50 bg-brass/5 hover:bg-brass/10 focus-within:ring-2 ring-brass">
@@ -116,6 +168,23 @@ function NewProject({ onCreated }) {
               {Object.entries(rights).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
             </select>
           </label>
+          <label className="block">Content profile
+            <select className="input-field mt-2" name="profile" value={profile} onChange={e => setProfile(e.target.value)}>
+              {Object.entries(profiles).map(([id, [label]]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          {gaming && <label className="block">Game or niche
+            <select className="input-field mt-2" name="game" value={game} onChange={e => setGame(e.target.value)}>
+              <option value="league">League of Legends</option>
+              <option value="general">Other games</option>
+            </select>
+          </label>}
+          <label className="block">Names and terms <span className="text-muted">(optional)</span>
+            <input name="vocabulary" className="input-field mt-2" maxLength={400} value={draft.vocabulary || ''}
+              onChange={e => update({ vocabulary: e.target.value })}
+              placeholder={gaming && game === 'league' ? 'e.g. HLE, Oner, Gumayusi, Pyke' : 'Names, abbreviations, specialist terms'}/>
+            <span className="text-muted block text-xs mt-2">{gaming && game === 'league' ? 'League terms included. Separate names with commas. Use Silas=Sylas to fix a spelling.' : 'Separate hints with commas. Use old=new for single-word corrections.'}</span>
+          </label>
           <details>
             <summary className="cursor-pointer hover:text-brass">Source details{!youtube && ' & reference'} <span className="text-muted">(optional)</span></summary>
             <div className="mt-4 space-y-3">
@@ -131,19 +200,36 @@ function NewProject({ onCreated }) {
         </div>
         <div className="min-w-0 p-5 sm:p-7 border-rule border-t md:border-t-0 md:border-l space-y-5">
           <h2 className="flex items-center gap-2 font-semibold text-base text-ink"><SlidersHorizontal className="text-brass" size={18}/>Clip settings<span className="ml-auto readout">9:16 vertical</span></h2>
+          {saved.length > 0 && <label className="block">Reuse a profile <span className="text-muted">(optional)</span>
+            <select className="input-field mt-2" value="" onChange={e => reuse(e.target.value)}>
+              <option value="" disabled>Copy a previous brief, layout and terms…</option>
+              {saved.map(item => <option value={item.job_id} key={item.job_id}>{profiles[item.profile][0]} · {item.project_name}</option>)}
+            </select>
+          </label>}
           <div className="grid grid-cols-3 gap-3">
             <label>Target clips<input className="input-field mt-2" type="number" required name="target_clips" min={1} max={MAX_CLIPS_PER_VIDEO} defaultValue={3}/></label>
             <label>Min (sec)<input className="input-field mt-2" type="number" required name="clip_min_seconds" min={5} max={175} defaultValue={20}/></label>
-            <label>Max (sec)<input className="input-field mt-2" type="number" required name="clip_max_seconds" min={10} max={180} defaultValue={60}/></label>
+            <label>Max (sec)<input className="input-field mt-2" type="number" required name="clip_max_seconds" min={10} max={180} defaultValue={45}/></label>
           </div>
+          {gaming && <div className="flex gap-4 items-center border-y border-rule py-4">
+            <LayoutPreview layout={layout}/>
+            <label className="block flex-1 min-w-0">Gaming layout
+              <select name="game_layout" className="input-field mt-2" value={layout} onChange={e => setLayout(e.target.value)}>
+                {Object.entries(layouts).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+              <span className="text-muted text-xs block mt-2">{layout === 'auto' ? 'Up to two facecams above the full game. No facecam found? The full screen stays visible.' : layout === 'screen' ? 'Keep the whole game, including the HUD and minimap.' : 'Enlarge the selected corner above the full game.'}</span>
+            </label>
+          </div>}
           <label className="block">What should ClipForge look for?
-            <textarea name="instructions" maxLength={500} rows={4} className="input-field mt-2" defaultValue="Find self-contained podcast moments with a strong opening. Keep enough context to understand the speaker and end on a complete thought."/>
+            <textarea name="instructions" maxLength={500} required={profile === 'custom'} rows={4} className="input-field mt-2"
+              placeholder="Describe the moments you want to keep." value={draft.brief ?? profiles[profile][1]}
+              onChange={e => update({ brief: e.target.value })}/>
           </label>
           <div className="flex flex-wrap gap-x-6 gap-y-3">
             <label className="flex items-center gap-2"><input className="size-4 accent-brass" type="checkbox" name="captions" defaultChecked/>Captions</label>
             <label className="flex items-center gap-2"><input className="size-4 accent-brass" type="checkbox" name="auto_hook" defaultChecked/>Auto hook</label>
           </div>
-          <p className="text-muted leading-relaxed text-xs">Whisper transcribes your audio. {localLlm?.model || 'Ollama'} ranks passages on this Mac. Cut times follow the spoken words.</p>
+          <p className="text-muted leading-relaxed text-xs">Whisper transcribes your audio. {localLlm?.model || 'Ollama'} ranks passages on this Mac. {gaming ? 'Game profiles also check frames, on-screen text, motion and sound peaks.' : 'Cut times follow the spoken words.'}</p>
         </div>
         <div className="md:col-span-2 p-5 sm:px-7 border-t border-rule flex flex-wrap items-center justify-between gap-5">
           <label className="flex gap-3 items-start max-w-xl">
@@ -183,7 +269,7 @@ function ProjectHistory({ projects }) {
           <Film size={20} className="text-muted hidden sm:block"/>
           <div className="flex-1 min-w-0">
             <h3 className="font-medium truncate group-hover:text-brass">{item.project_name}</h3>
-            <p className="text-xs text-muted mt-1">{date(item.created_at)}</p>
+            <p className="text-xs text-muted mt-1">{profiles[item.profile]?.[0] || 'Podcast'} · {date(item.created_at)}</p>
           </div>
           <JobState status={item.status}/>
           <ChevronRight className="group-hover:text-brass" size={16}/>
@@ -199,6 +285,9 @@ function Processing({ data }) {
   let stage = 'Preparing recording'
   if (data.status === 'queued') stage = data.queue?.position ? 'Queue position ' + data.queue.position : 'Waiting in queue'
   else if (total || /rendering|extracting clip/i.test(logs)) stage = 'Rendering clips'
+  else if (/Checking English captions/.test(logs)) stage = 'Checking English captions'
+  else if (/Reviewing gameplay/.test(logs)) stage = 'Reviewing frames and on-screen text'
+  else if (/Scanning game motion/.test(logs)) stage = 'Finding action and audio peaks'
   else if (/ollama|selecting|scoring|analyzing transcript/i.test(logs)) stage = 'Selecting moments'
   else if (/whisper|transcrib/i.test(logs)) stage = 'Transcribing audio'
   return (
@@ -251,7 +340,10 @@ function Project({ project, data, onRefresh }) {
           {Object.entries({
             'Rights basis': rights[project.rights_basis], 'Confirmed': project.acknowledged && date(project.created_at),
             Creator: project.creator, Description: project.description, [project.download_allowed ? 'YouTube import' : 'YouTube reference']: project.reference_url,
-            Notes: project.notes, Instructions: project.instructions,
+            Profile: profiles[project.profile || 'podcast']?.[0],
+            Game: project.game === 'league' ? 'League of Legends' : null,
+            Layout: ['gaming', 'esports'].includes(project.profile) ? layouts[project.game_layout] : null,
+            'Names and terms': project.vocabulary, Notes: project.notes, Instructions: project.instructions,
           }).filter(([, value]) => value).map(([label, value]) => (
             <div className="contents" key={label}><dt className="text-muted">{label}</dt><dd>{value}</dd></div>
           ))}
@@ -345,7 +437,7 @@ export default function ClipForge() {
           ? <Project key={jobId} project={project} data={data} onRefresh={refresh}/>
           : !error && <p role="status">Opening project…</p>)
           : <>
-            <NewProject onCreated={id => { location.hash = id }}/>
+            <NewProject projects={projects} onCreated={id => { location.hash = id }}/>
             <ProjectHistory projects={projects}/>
           </>}
       </main>

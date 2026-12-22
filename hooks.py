@@ -444,6 +444,9 @@ def _auto_place(video_path, text, target_box_width, hook_filename, font_scale, s
         ranges = _layouts.read(video_path)
     ranges = _layouts.normalise(ranges)
     bands = hook_placement.caption_bands(ranges, 0.0, window_end, has_captions)
+    if os.getenv("CLIPFORGE") == "1" and any(
+            r["layout"] == "inset" and r.get("content") for r in ranges):
+        bands.append((0.0, 510 / 1920))
     # A WIDE picture floats in blur: keep the hook in the blur when it fits,
     # and only fall back to the caption-only rule when it does not.
     pictures = hook_placement.content_bands(ranges, 0.0, window_end)

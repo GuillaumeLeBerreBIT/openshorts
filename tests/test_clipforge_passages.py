@@ -287,3 +287,100 @@ def test_hook_does_not_move_a_negative_claim_to_a_different_sentence():
     passage = "I repaired the motor. I couldn't replace the lights on the motor."
     assert not _hook("Why couldn't he repair the motor?", passage)
     assert _hook("Why couldn't he replace the lights?", passage)
+
+
+def test_esports_picks_use_vision_audio_and_specific_vocabulary(settings, monkeypatch, tmp_path):
+    import shutil
+    import subprocess
+    from clipforge_passages import select
+    if not shutil.which("ffmpeg"):
+        pytest.skip("Needs FFmpeg")
+    monkeypatch.setenv("CLIPFORGE_PROFILE", "esports")
+    monkeypatch.setenv("CLIPFORGE_GAME", "league")
+    monkeypatch.setenv("CLIPFORGE_VOCABULARY", "Doran")
+    video = tmp_path / "play.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=3:d=32",
+                    "-f", "lavfi", "-i", "sine=frequency=200:duration=32", "-c:v", "mpeg4", str(video)], check=True)
+    transcript = {"segments": [{"start": .5, "end": 31, "text": "Doran steals Baron for T1."}]}
+    seen = []
+
+    def respond(self, request, **kwargs):
+        body = json.loads(request.content)
+        assert request.url.host == "host.docker.internal"
+        content = body["messages"][-1]["content"]
+        if isinstance(content, list):
+            assert any(x.get("image_url", {}).get("url", "").startswith("data:image/jpeg;base64,") for x in content)
+            prompt = content[0]["text"]
+            assert "Doran" in prompt and "League of Legends" in prompt and "esports" in prompt
+            seen.append(True)
+            schema = body["response_format"]["json_schema"]["schema"]
+            assert schema["required"] == ["p1"]
+            payload = {"p1": {"score": 94, "topic": "Baron steal"}}
+        else:
+            assert "podcast" not in content.lower()
+            payload = dict(takeaway="Baron", question="Who steals Baron for T1?", alternate="", simple="")
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(payload)}}]})
+
+    monkeypatch.setattr(httpx.Client, "send", respond)
+    clip, = select(transcript, 32, str(video))["shorts"]
+    assert seen and clip["signals"]["vision"]
+    assert 20 <= clip["end"] - clip["start"] <= 32
+    assert clip["viral_hook_text"] == "Who steals Baron for T1?"
+
+
+def test_game_without_speech_can_recover_from_invalid_vision_ratings(settings, monkeypatch):
+    import numpy as np
+    import clipforge_game
+    import clipforge_speech
+    from clipforge_passages import select
+    monkeypatch.setenv("CLIPFORGE_PROFILE", "gaming")
+    monkeypatch.setattr(clipforge_speech, "levels", lambda path: np.zeros(1500))
+    monkeypatch.setattr(clipforge_game, "activity", lambda *args: (np.ones(30), np.zeros(30)))
+
+    def evidence(path, p, metrics):
+        metrics["ocr"] = "DOUBLE KILL"
+        return "ZmFrZQ=="
+
+    monkeypatch.setattr(clipforge_game, "evidence", evidence)
+    attempts = []
+
+    def respond(self, request, **kwargs):
+        content = json.loads(request.content)["messages"][-1]["content"]
+        attempts.append(type(content))
+        if isinstance(content, list):
+            payload = {"ratings": "invalid"}
+        else:
+            option, = json.loads(content.split("PASSAGES_JSON\n")[-1])
+            assert "image_number" not in option
+            assert not option["observations"]["vision"]
+            assert option["observations"]["ocr"] == "DOUBLE KILL"
+            payload = {option["id"]: {"score": 85, "topic": "Double kill"}}
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(payload)}}]})
+
+    monkeypatch.setattr(httpx.Client, "send", respond)
+    clip, = select({"segments": []}, 30, "game.mp4")["shorts"]
+    assert attempts == [list, str]
+    assert not clip["signals"]["vision"]
+    assert clip["viral_hook_text"] == "Double kill"
+
+
+def test_game_hook_does_not_assign_a_later_play_to_a_different_champion(settings, monkeypatch):
+    from clipforge_passages import _hook
+    monkeypatch.setenv("CLIPFORGE_PROFILE", "esports")
+    monkeypatch.setenv("CLIPFORGE_GAME", "league")
+    source = ("They can still land on Syndra, they can still land on a counter, "
+              "make the enemy force to counter Anivia. What do you think about going "
+              "Naafiri instead of Lee here? Just pick whatever he feels the most comfortable "
+              "on, but his Lee was simply not good enough. Lee is one of those champs. "
+              "It needs to be good enough. It's a skill check to the max.")
+    assert not _hook("Syndra: A skill check?", source)
+    assert _hook("Is Lee a skill check?", source)
+    assert not _hook("Is G2 a skill check?", source)
+
+
+def test_game_hook_cannot_claim_a_win_when_the_team_is_losing(settings, monkeypatch):
+    from clipforge_passages import _hook
+    monkeypatch.setenv("CLIPFORGE_PROFILE", "gaming")
+    source = "Caps is saying the game is lost, I need kills now."
+    assert not _hook("How did Caps win the game?", source)
+    assert _hook("Why does Caps need kills?", source)

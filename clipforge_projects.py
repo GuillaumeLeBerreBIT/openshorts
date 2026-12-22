@@ -7,6 +7,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from fastapi import HTTPException
 
+import clipforge_profiles as profiles
+
 from jsonfile import write_json_atomic
 
 
@@ -58,11 +60,23 @@ async def declaration(request, file):
         raise HTTPException(400, "Confirm that you have the rights to process this video.")
     record = {"acknowledged": True}
     for key, limit in (("project_name", 120), ("description", 2000), ("creator", 200),
-                       ("notes", 2000), ("reference_url", 2048), ("instructions", 500)):
+                       ("notes", 2000), ("reference_url", 2048), ("instructions", 500),
+                       ("vocabulary", 400)):
         value = form.get(key, "")
         if not isinstance(value, str) or "\x00" in value or len(value) > limit:
             raise HTTPException(400, f"Use up to {limit} characters for {key.replace('_', ' ')}.")
         record[key] = value.strip()
+    profile = form.get("profile", "podcast")
+    game = form.get("game", "general")
+    layout = form.get("game_layout", "auto")
+    if not isinstance(profile, str) or profile not in profiles.BRIEFS:
+        raise HTTPException(400, "Choose a supported content profile.")
+    if profile == "custom" and not record["instructions"]:
+        raise HTTPException(400, "Tell ClipForge what to look for in your custom profile.")
+    if (game not in ("general", "league") or layout not in profiles.LAYOUTS
+            or (profile not in profiles.GAMING and (game != "general" or layout != "auto"))):
+        raise HTTPException(400, "Check the game and layout for this profile.")
+    record.update(profile=profile, game=game, game_layout=layout)
     if not record["project_name"]:
         raise HTTPException(400, "Enter a project name.")
     basis = form.get("rights_basis")

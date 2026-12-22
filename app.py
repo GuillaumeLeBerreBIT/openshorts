@@ -2853,7 +2853,7 @@ def _register_resumed(picked) -> int:
             if not project:
                 continue
             env.pop("GEMINI_API_KEY", None)
-            env["CLIPFORGE_INSTRUCTIONS"] = project["instructions"]
+            env.update(projects.profiles.environment(project))
             for key in projects.OPTIONS:
                 if key in project["settings"]:
                     env[key] = project["settings"][key]
@@ -7214,7 +7214,7 @@ async def process_endpoint(
         if glob.glob(os.path.join(UPLOAD_DIR, f"{job_id}_*")):
             os.rmdir(job_output_dir)
             raise HTTPException(409, "Submission ID already in use.")
-        env["CLIPFORGE_INSTRUCTIONS"] = project["instructions"]
+        env.update(projects.profiles.environment(project))
     else:
         os.makedirs(job_output_dir, exist_ok=True)
     _begin_job_dir(job_id)

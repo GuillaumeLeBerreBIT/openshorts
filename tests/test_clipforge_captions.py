@@ -51,3 +51,52 @@ def test_review_leaves_confident_or_poorly_aligned_words_intact():
                dict(word=" gold.", start=2.6, end=3, probability=.99)]
     assert reconcile(transcript, 0, 3, checked) == 0
     assert transcript["segments"][0]["text"] == " green and blue."
+
+
+def test_speech_hints_follow_the_project_without_affecting_other_recordings(monkeypatch, tmp_path):
+    import wave
+    from types import SimpleNamespace
+    import transcribe_backends as asr
+
+    audio = tmp_path / 'clip.wav'
+    with wave.open(str(audio), 'wb') as wav:
+        wav.setparams((1, 2, 16000, 0, 'NONE', ''))
+        wav.writeframes(bytes(32000))
+    requests = []
+
+    def speech(path, **params):
+        requests.append(params)
+        return [], SimpleNamespace(language='en', duration=1)
+
+    monkeypatch.setattr(asr, 'run_whisper_transcription', speech)
+    monkeypatch.setenv('CLIPFORGE', '1')
+    monkeypatch.setenv('CLIPFORGE_PROFILE', 'gaming')
+    monkeypatch.setenv('CLIPFORGE_GAME', 'league')
+    monkeypatch.setenv('CLIPFORGE_VOCABULARY', 'Caps, Mikyx')
+    asr.transcribe_media(str(audio))
+    monkeypatch.setenv('CLIPFORGE_PROFILE', 'podcast')
+    monkeypatch.setenv('CLIPFORGE_VOCABULARY', '')
+    asr.transcribe_media(str(audio))
+    assert 'Mikyx' in requests[0]['hotwords'] and 'Baron Nashor' in requests[0]['hotwords']
+    assert not requests[1].get('hotwords')
+
+
+def test_explicit_project_spelling_preserves_word_times_and_punctuation(monkeypatch):
+    from types import SimpleNamespace
+    import transcribe_backends as asr
+
+    def speech(path, **params):
+        word = SimpleNamespace(word=' Silas,', start=.2, end=.6)
+        line = SimpleNamespace(text=' Silas,', start=0, end=1, words=[word])
+        return [line], SimpleNamespace(language='en')
+
+    monkeypatch.setattr(asr, 'run_whisper_transcription', speech)
+    monkeypatch.setenv('CLIPFORGE', '1')
+    monkeypatch.setenv('CLIPFORGE_PROFILE', 'esports')
+    monkeypatch.setenv('CLIPFORGE_VOCABULARY', 'silas=Sylas, Caps')
+    data = asr._transcribe_with_whisper('audio.wav')
+    line, = data['segments']
+    assert data['text'] == 'Sylas,' and line['text'] == ' Sylas,'
+    assert line['words'] == [dict(word=' Sylas,', start=.2, end=.6)]
+    monkeypatch.setenv('CLIPFORGE_VOCABULARY', '')
+    assert asr._transcribe_with_whisper('audio.wav')['text'] == 'Silas,'

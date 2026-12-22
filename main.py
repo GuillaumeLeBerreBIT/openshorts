@@ -2605,6 +2605,15 @@ def render_clip(input_video, final_output_video, output_format="auto",
     source's own burned-in subtitles off the bottom first, so our captions are
     the only text layer. Every render from the source passes it: the job, the
     recut and the editor's re-render."""
+    if llm_backend.clipforge() and output_format in ("auto", "vertical") and not (
+            force_strategy or crop_overrides or watermark):
+        # The API process also renders trims. Resolve the saved profile for
+        # this job without changing process-wide settings for other projects.
+        import clipforge_projects as projects
+        project = projects.read(os.path.dirname(final_output_video))
+        if project and project.get("profile") in projects.profiles.GAMING:
+            import clipforge_game
+            return clipforge_game.render(input_video, final_output_video, project["game_layout"])
     trimmed = trim_subtitle_band(input_video, subtitle_band)
     try:
         return _render_clip(trimmed, final_output_video, output_format,
@@ -4223,6 +4232,11 @@ if __name__ == '__main__':
                       f"switching to visual analysis.")
             transcript = None
 
+        if llm_backend.clipforge() and transcript is None:
+            import clipforge_profiles as profiles
+            if profiles.profile() in profiles.GAMING:
+                transcript = {"language": "und", "text": "", "segments": []}
+
         # 4. Gemini Analysis (transcript-driven, or vision for silent videos)
         early_clips = (early_state or {}).get("clips") if early_state else None
         if (transcript is not None and early_clips
@@ -4591,7 +4605,8 @@ if __name__ == '__main__':
                     # The hook was written from the transcript alone. When the
                     # render put this clip's meaning on the screen, rewrite hook
                     # and title from three of its frames BEFORE burning them.
-                    if success and hook_grounding.wanted(clip['layout_ranges'], end - start):
+                    if (success and not llm_backend.clipforge()
+                            and hook_grounding.wanted(clip['layout_ranges'], end - start)):
                         hook_grounding.reground(clip_final_path, clip, transcript, start, end)
                     captioned = None
                     # Pro mode replaces the file the hook and the captions go

@@ -2,6 +2,8 @@
 
 Create vertical clips from your own recordings, review the transcript, edit the results and save MP4s or a ZIP. ClipForge runs in Docker Desktop. Ollama runs directly on your Mac to use Apple Silicon for local passage ranking and hook writing.
 
+New projects start with **Gaming** and **League of Legends**. Use **Esports analysis** for match reviews and drafts. Both profiles combine commentary with local frame analysis, on-screen text and sound. The portrait export keeps the whole game visible and can show up to two facecams above it. [Choose a profile, add names and tune the layout](docs/clipforge/OPERATIONS.md#content-profiles).
+
 **First setup on a new Mac** requires Docker Desktop and the native Ollama command line tool (`brew install ollama`). The ClipForge launcher handles the model download and starts Ollama for you.
 
 **On a Mac**, start Docker Desktop and double-click [Start ClipForge.command](Start%20ClipForge.command) in Finder. It opens [ClipForge](http://127.0.0.1:5175/) when ready. Double-click [Stop ClipForge.command](Stop%20ClipForge.command) to shut down. Your projects stay in `.clipforge/`.

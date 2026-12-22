@@ -1,8 +1,23 @@
 # Verification
 
+## League of Legends
+
+The host suite passed 3,129 tests with 207 skipped. All 158 targeted tests passed inside the rebuilt image with networking disabled. Eight dashboard tests passed in Chrome. The live studio also restored the projects after a rebuild. A new form defaulted to Gaming and League. Loading an Esports profile copied the vocabulary without selecting a source or confirming permission.
+
+For this check, paste each YouTube URL in a separate project. The watch pages listed Creative Commons Attribution at the time of testing. Both videos are from YamatoCannon Clips. Keep the creator and source link in the project notes and check the rights to underlying footage independently before any publication. Choose League of Legends, Auto, three clips, 20–45 seconds, captions and opening titles. These observations describe the saved test runs. A new model response or revised picker may give different cuts.
+
+| Source and profile | Automatic starts | Observations |
+|---|---|---|
+| [HLE vs G2 review](https://www.youtube.com/watch?v=RrsPM2uDYos) · Esports analysis | 04:16, 14:50, 16:10 | The single camera stayed above the draft screen. The second clip ended after 25 and 55, just before the speaker gave the 80 damage total. The third hook confused Syndra and Lee Sin. |
+| [Fnatic vs G2 with Caedrel](https://www.youtube.com/watch?v=FzYcoy48OlQ) · Gaming | 00:02, 08:32, 02:06 | Both reaction panels and the full HUD were visible. The second selection captured the reaction after Noah’s dash. The first hook implied a win and some overlapping commentary produced incorrect captions. |
+
+One batch in the draft review used the text fallback. In the first co-stream attempt, the local model repeatedly exhausted its generation budget and the fallback failed validation. After constraining ratings to one entry per candidate, Retry reused the 37 transcript segments. Gemma processed all five batches with images. All six selected clips across the two videos reported visual evidence. The browser downloads matched the rendered files byte for byte and decoded as 1080 × 1920 H.264 with AAC.
+
+The six original exports predate some of the title and spelling safeguards. Regression cases cover missing vision, silent gameplay, explicit word corrections, a claim of victory and a champion mentioned well before the action. In a separate local comparison, manual edits retained the Sylas total and the play leading into Caedrel’s reaction. These examples demonstrate editing choices and do not count as automatic picks. Inspect timestamps, titles and names on every export. Footage, the comparison player and test projects stay outside Git.
+
 ## Complete stories, camera cuts and English captions
 
-The final host suite passed 3,124 tests with 204 skipped. All 150 ClipForge, active speaker, split layout and reframe v2 tests passed in the rebuilt studio image with networking disabled. Cases include a complete story ranked below both of its halves, a misleading negative question, a listener reaction and an uncertain two-word phrase followed by a filler that the second model omitted.
+The earlier podcast host suite passed 3,124 tests with 204 skipped. All 150 ClipForge, active speaker, split layout and reframe v2 tests passed in the rebuilt studio image with networking disabled. Cases include a complete story ranked below both of its halves, a misleading negative question, a listener reaction and an uncertain two-word phrase followed by a filler that the second model omitted.
 
 Using the podcast and brief below, the normalised media, instructions and clip settings matched the previous run. In a replay of the previous ratings, the two halves each scored 85 and the complete story scored 70. Overlap filtering had removed the full passage before the final comparison. With the new picker both fresh runs included the frostbite example at 47.53–73.47 seconds. It replaced the mystery clip. The other cuts kept the same times. The final question asked why the writer amputated the character’s fingers. An intermediate version had reversed that claim.
 
@@ -32,7 +47,7 @@ The updated Python regression suite passed 3,103 tests with 203 skips. All 57 Cl
 
 The API tests cover a single authorised import, invalid hosts, ambiguous sources, rejected permission, oversized files, partial download cleanup and duplicate submissions. The download fixture substitutes local media at the downloader boundary. A separate offline run used the installed yt-dlp with simulated YouTube metadata and a loopback media server. The downloaded MP4 matched the synthetic source byte for byte. The running studio also rejected a playlist link and returned to Upload file mode in Chrome.
 
-A live YouTube download was not tested. To check one, select **YouTube** and use a speech recording you are permitted to download and reuse. Confirm the source and permissions, generate clips, and check the saved source and transcript. Restart the studio and check that editing still works from the local copy. YouTube access and available formats can change independently of the app.
+The original extension used fixtures. See the [League check](#league-of-legends) for live imports. To check another, select **YouTube** and use a speech recording you are permitted to download and reuse. Confirm the source and permissions, generate clips, and check the saved source and transcript. Restart the studio and check that editing still works from the local copy. YouTube access and available formats can change independently of the app.
 
 ## Initial local release on this Mac
 
