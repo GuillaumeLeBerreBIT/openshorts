@@ -424,7 +424,9 @@ def _transcribe_with_whisper(media_path):
     text_parts = []
     for segment in segments:
         words = [
-            {"word": w.word, "start": float(w.start), "end": float(w.end)}
+            {"word": w.word, "start": float(w.start), "end": float(w.end),
+             **({"probability": float(w.probability)}
+                if os.getenv("CLIPFORGE_ENGLISH_REVIEW") and hasattr(w, "probability") else {})}
             for w in (segment.words or [])
         ]
         out_segments.append({

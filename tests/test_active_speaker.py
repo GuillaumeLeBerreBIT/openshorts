@@ -132,3 +132,11 @@ def test_sustained_turns_ignore_reactions_and_cut_at_the_start_of_a_reply():
     assert sustained_turns([1] * 12) == [1] * 12
     assert sustained_turns([0, 1] * 8) == []
     assert sustained_turns([None] * 10 + [1]) == []
+
+
+def test_short_listener_reaction_does_not_take_over_a_monologue():
+    from active_speaker import sustained_turns
+    votes = [0] * 25 + [1] * 4 + [None, 0, 0, 0, None, None, 0, 0, 0] + [None, 0] * 6
+    assert sustained_turns(votes) == [0] * len(votes)
+    # A real reply with substantial evidence should still get the frame.
+    assert sustained_turns([1] * 35 + [0] * 10) == [1] * 35 + [0] * 10

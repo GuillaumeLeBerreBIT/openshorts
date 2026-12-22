@@ -12,6 +12,7 @@ services:
       LLM_BASE_URL: http://host.docker.internal:11434/v1
       LLM_MODEL: "${CLIPFORGE_MODEL:-gemma3:4b}"
       WHISPER_MODEL: /models/whisper-base
+      CLIPFORGE_ENGLISH_REVIEW: /models/whisper-small.en
       YOLO_MODEL_PATH: /models/yolov8n.pt
       HF_HUB_OFFLINE: "1"
       YOLO_OFFLINE: "true"

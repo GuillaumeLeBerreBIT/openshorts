@@ -248,3 +248,42 @@ def test_retry_can_replace_an_unsupported_question_without_changing_the_cut(sett
     assert clip["viral_hook_text"] == "Why does tea need cool water?"
     assert clip["hook_source"] == "generated"
     assert (clip["start"], clip["end"]) == (2, 28)
+
+
+def test_complete_story_survives_when_both_halves_score_higher(settings, monkeypatch):
+    """Only one slot remains for the overlapping variants of this story."""
+    from clipforge_passages import select
+    monkeypatch.setenv("CLIP_TARGET_MIN", "1")
+    monkeypatch.setenv("CLIP_TARGET_MAX", "1")
+    transcript = {"segments": [
+        {"start": i * 10, "end": i * 10 + 9.9, "text": line}
+        for i, line in enumerate(["Testing our first design.", "The camera stopped.",
+                                  "Our lens cracked.", "We replaced the lens.",
+                                  "The pictures came back.", "We went home."])]}
+    transcript["segments"].append({"start": 64, "end": 69, "text": "Goodbye."})
+
+    def respond(self, request, **kwargs):
+        body = json.loads(request.content)
+        schema = body["response_format"]["json_schema"]["name"]
+        if schema == "rankings":
+            options = json.loads(body["messages"][-1]["content"].split("PASSAGES_JSON\n")[-1])
+            payload = {"ratings": [dict(id=o["id"], score=71 if "cracked" in o["text"]
+                                        and "replaced" in o["text"] else 87) for o in options]}
+        elif schema == "shortlist":
+            options = json.loads(body["messages"][-1]["content"].split("PASSAGES_JSON\n")[-1])
+            payload = {"ids": [o["id"] for o in options if "cracked" in o["text"]
+                               and "replaced" in o["text"]]}
+        else:
+            payload = dict(takeaway="Lens", question="Why replace the lens?", alternate="", simple="")
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(payload)}}]})
+
+    monkeypatch.setattr(httpx.Client, "send", respond)
+    clip, = select(transcript, 69)["shorts"]
+    assert clip["start"] <= 20 and clip["end"] >= 39.9
+
+
+def test_hook_does_not_move_a_negative_claim_to_a_different_sentence():
+    from clipforge_passages import _hook
+    passage = "I repaired the motor. I couldn't replace the lights on the motor."
+    assert not _hook("Why couldn't he repair the motor?", passage)
+    assert _hook("Why couldn't he replace the lights?", passage)

@@ -42,13 +42,14 @@ esac
 if [ "$(df -Pk . | awk 'END {print $4}')" -lt 10485760 ]; then
   echo "Less than 10 GiB free. Leave space for models, uploads, edits and exports." >&2
 fi
-mkdir -p .clipforge/uploads .clipforge/output .cache/clipforge/whisper-base
+mkdir -p .clipforge/uploads .clipforge/output .cache/clipforge/whisper-base .cache/clipforge/whisper-small.en
 (
   cd .cache/clipforge
   while read -r hash file; do
     if [ -f "$file" ] && echo "$hash  $file" | shasum -a 256 -c - >/dev/null; then continue; fi
     case "$file" in
       yolov8n.pt) url=https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt ;;
+      whisper-small.en/*) url="https://huggingface.co/Systran/faster-whisper-small.en/resolve/d1d751a5f8271d482d14ca55d9e2deeebbae577f/${file#whisper-small.en/}" ;;
       *) url="https://huggingface.co/Systran/faster-whisper-base/resolve/main/${file#whisper-base/}" ;;
     esac
     curl -fL --retry 3 "$url" -o "$file.part"

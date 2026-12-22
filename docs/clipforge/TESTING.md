@@ -1,6 +1,16 @@
 # Verification
 
-## Podcast editing check
+## Complete stories, camera cuts and English captions
+
+The final host suite passed 3,124 tests with 204 skipped. All 150 ClipForge, active speaker, split layout and reframe v2 tests passed in the rebuilt studio image with networking disabled. Cases include a complete story ranked below both of its halves, a misleading negative question, a listener reaction and an uncertain two-word phrase followed by a filler that the second model omitted.
+
+Using the podcast and brief below, the normalised media, instructions and clip settings matched the previous run. In a replay of the previous ratings, the two halves each scored 85 and the complete story scored 70. Overlap filtering had removed the full passage before the final comparison. With the new picker both fresh runs included the frostbite example at 47.53–73.47 seconds. It replaced the mystery clip. The other cuts kept the same times. The final question asked why the writer amputated the character’s fingers. An intermediate version had reversed that claim.
+
+For a camera check independent of ranking, render the previous monologues at 211.99–239.03 and 304.83–332.52 seconds. Compare the crop with the source at odd seconds beginning one second into each clip, stopping before the final partial second. The listener occupied 8 of 26 samples before and 0 of 26 after. The parenting clip kept the interviewer’s question and returned to Rucka for the punchline.
+
+In the final work ethic export, pause 2.76 seconds in. The highlighted word changed from “AT” to “ETHIC”. A later “and a mortgage” still appears as “in a mortgage”. Inspect proper names and fast speech manually. These observations cover one recording. All three downloads matched the rendered files byte for byte and decoded as 1080 × 1920 H.264 with AAC audio.
+
+## Earlier podcast editing check
 
 The host regression run passed 3,117 tests with 204 skips. A network-disabled copy of the studio image passed all 143 cases in the ClipForge, active speaker, split layout and reframe v2 suites. These include a WAV with speech extending beyond a word timestamp, unsupported subjects in proposed hooks, repeated topics, quiet frames and a sustained change of speaker.
 
@@ -56,13 +66,13 @@ docker run --rm --network none \
   -v "$PWD/.venv/lib/python3.11/site-packages:/host-tests:ro" \
   -e YOLO_MODEL_PATH=/models/yolov8n.pt -e YOLO_OFFLINE=true \
   -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 clipforge-studio python -c '
-import sys
+import sys, glob
 sys.path.append("/host-tests")
 import pytest
 sys.exit(pytest.main(["-q", "-p", "no:cacheprovider",
-    "/checks/test_clipforge_passages.py", "/checks/test_clipforge_selection.py",
-    "/checks/test_clipforge_library.py",
-    "/checks/test_clipforge_intake.py"]))'
+    *sorted(glob.glob("/checks/test_clipforge*.py")),
+    "/checks/test_active_speaker.py", "/checks/test_split_layout.py",
+    "/checks/test_reframe_v2.py"]))'
 ```
 
 The [browser tests](../../dashboard/scripts/clipforge.test.cjs) use fixture API responses. With Node 22, Chrome and a local Playwright installation with Chromium, run the following in a subshell. Set PLAYWRIGHT_MODULES to the directory containing the playwright package if it is outside dashboard/node_modules.

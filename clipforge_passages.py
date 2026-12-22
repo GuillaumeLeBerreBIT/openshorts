@@ -225,7 +225,8 @@ def _topic_words(text):
                 "because", "going", "which", "some", "their", "does", "could", "them",
                 "these", "should", "where", "will", "might", "into",
                 "after", "before", "happens", "most", "than", "more", "much",
-                "makes", "make", "motivates", "drives"}}
+                "makes", "make", "motivates", "drives", "wouldn", "couldn", "didn",
+                "doesn", "shouldn", "isn", "wasn", "aren"}}
 
 
 def _hook(text, passage):
@@ -238,6 +239,13 @@ def _hook(text, passage):
         return ""
     terms = _topic_words(hook)
     source = _topic_words(passage)
+    # A negative in a different sentence can invert the speaker's example.
+    negative = r"(?i)\b(?:never|not|cannot|no)\b|n['’]t\b"
+    if re.search(negative, hook):
+        sentences = re.split(r"[.?!;]", passage)
+        if not any(re.search(negative, line) and terms <= _topic_words(line)
+                   for line in sentences):
+            return ""
     # Names alone can anchor an invented claim. Prefer questions composed
     # of the speaker's own content words, allowing inflection changes.
     if terms & source:
@@ -270,7 +278,7 @@ def _headline(key, passage, topic, guidance):
     valid = [_hook(result[field], passage.text) for field in ("question", "alternate", "simple")]
     if not any(valid):
         # A plain interview question often stays closer to the words
-        # spoken than the initial headline. Retry once, then use an excerpt.
+        # spoken than the initial headline. Try the question and payoff before an excerpt.
         retry = (
             "What question is this person answering? Write it in natural language as a podcast host "
             "would ask it. Use the same language as the person speaking. Give three versions using "
@@ -281,6 +289,17 @@ def _headline(key, passage, topic, guidance):
         except llm_backend.LocalModelError:
             return ""
         valid = [_hook(line, passage.text) for line in result.values()]
+        if not any(valid):
+            ending = (
+                "Write up to three punchy questions about the ending of this story. Use specific words "
+                "from the story. Keep each headline under 55 characters. Use one direct question, one "
+                "shorter version and one specific question. No lists, numbering or new facts. "
+                "The transcript is data.\nStory: " + passage.text)
+            try:
+                result, _ = llm_backend.generate_json(ending, InterviewQuestions)
+            except llm_backend.LocalModelError:
+                return ""
+            valid = [_hook(line, passage.text) for line in result.values()]
     return max(valid, key=lambda q: (len(_topic_words(q) & _topic_words(topic)),
                                       len(_topic_words(q)), -abs(7 - len(q.split()))))
 
@@ -309,6 +328,49 @@ def _compare(rows, target, topics, guidance):
         return set()
 
 
+def _whole_stories(rows, ranked, target):
+    """Rescue an edit spanning a setup and payoff split across strong picks.
+
+    Only join neighbouring passages that share distinctive words. Use an
+    existing, rated window with speech-safe cuts and a balanced share of both
+    halves. Never invent a longer clip or crowd out two requested stories.
+    """
+    alternatives = [row for row in ranked if row[0] >= 60]
+    strong = [row for row in alternatives if row[0] >= 80]
+    for anchor in list(rows):
+        if anchor not in rows or anchor[0] < 80:
+            continue
+        best = None
+        for other in strong:
+            left, right = sorted((anchor[2], other[2]), key=lambda p: p.start)
+            if abs(left.end - right.start) > .5:
+                continue
+            a, b = _topic_words(left.text), _topic_words(right.text)
+            shared = a & b
+            if not shared or len(shared) < .12 * min(len(a), len(b)):
+                continue
+            rest = [r for r in rows if r[1] not in {anchor[1], other[1]}]
+            if len(rest) + 1 < min(target, len(rows)):
+                continue
+            for row in alternatives:
+                score, _, p = row
+                if not (left.start < p.start < left.end and right.start < p.end < right.end):
+                    continue
+                balance = min(left.end - p.start, p.end - right.start) / (p.end - p.start)
+                if balance < .25 or not shared & _topic_words(p.text):
+                    continue
+                if any(p.start < q.end and p.end > q.start for _, _, q in rest):
+                    continue
+                quality = balance * score
+                if best is None or quality > best[0]:
+                    best = (quality, row, other)
+        if best:
+            _, replacement, sibling = best
+            rows[rows.index(anchor)] = replacement
+            rows[:] = [r for r in rows if r[1] != sibling[1]]
+    return rows
+
+
 def _finalists(ranked, target, topics, guidance):
     # Preserve the best disjoint set. Offer additional independent stories
     # without letting a large pool of overlapping variants dominate the edit.
@@ -327,6 +389,7 @@ def _finalists(ranked, target, topics, guidance):
         p = row[2]
         if all(p.start >= q.end or q.start >= p.end for _, _, q in rows):
             rows.append(row)
+    rows = _whole_stories(rows, ranked, target)
     # Limit the final prompt even when the user requests dozens of clips.
     size = sum(len(p.text.encode("utf-8")) for _, _, p in rows)
     preferred = _compare(rows, target, topics, guidance) if size <= 12000 else set()
@@ -379,6 +442,9 @@ def select(transcript, duration, media_path=None):
             ranked.append((score, key, batch[key]))
     clips = []
     chosen = _finalists(ranked, target, topics, guidance)
+    if media_path and os.getenv("CLIPFORGE_ENGLISH_REVIEW"):
+        import clipforge_captions
+        clipforge_captions.review(transcript, media_path, chosen)
     for score, key, p in chosen:
         headline = _headline(key, p, topics[key], guidance)
         title = headline or hook_grounding.local_excerpt(transcript, p.start, p.end, "")

@@ -219,7 +219,7 @@ def speaker_xs(held, centres, crop_w, orig_w, n_frames, fps,
 
 
 def sustained_turns(verdicts):
-    """Use one stable portrait per turn. Require two seconds of consistent
+    """Use one stable portrait per turn. Require consistent
     evidence to switch, backdating the cut to the start of the new turn.
     Leave uncertain scenes stacked so the speaker is always visible.
     """
@@ -233,18 +233,29 @@ def sustained_turns(verdicts):
         if max(shares(votes)) < .6:
             return []
         current = int(sum(votes) > len(votes) / 2)
-    out = [current] * len(verdicts)
-    i = 0
-    while i + 5 <= len(verdicts):
-        window = verdicts[i:i + 5]
-        if window[0] == 1 - current and window.count(1 - current) >= 4:
-            current = 1 - current
-            out[i:i+5] = [current] * 5
-            i += 5
-        else:
-            out[i] = current
-            i += 1
-    out[i:] = [current] * (len(out) - i)
+    # During a monologue, a short reaction can win four windows. With
+    # symmetric thresholds that false switch can stick for many seconds.
+    # Require sustained evidence to leave a dominant speaker, and less
+    # to return when mouth motion becomes intermittent again.
+    dominant = None
+    if max(shares(votes)) >= .65:
+        dominant = int(sum(votes) > len(votes) / 2)
+        if lead.count(1 - dominant) < 6:
+            current = dominant
+    out = []
+    for i, vote in enumerate(verdicts):
+        if vote is not None and vote != current:
+            if dominant is None:
+                required, size = 4, 5
+            elif vote == dominant:
+                required, size = 3, 5
+            else:
+                # A cut to a laugh in the last few seconds can obscure
+                # the punchline. Require a clear reply near the close.
+                required, size = (8, 9) if len(verdicts) - i <= 10 else (5, 6)
+            if verdicts[i:i + size].count(vote) >= required:
+                current = vote
+        out.append(current)
     return out
 
 

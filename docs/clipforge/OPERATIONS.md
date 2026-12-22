@@ -21,6 +21,7 @@ The launcher starts a native user-session service named `local.clipforge.ollama`
 
 * Run `ollama list` to see models installed on the Mac. Run `ollama ps` during selection to see processor and memory. An empty table is normal between jobs. The dashboard identifies the model under clip settings.
 * The managed service loads one model at a time, with an 8,192-token context and one request in flight. GPU acceleration applies to language inference. Media processing and Whisper still use the CPU inside Docker.
+* The launcher downloads and verifies Whisper small.en once (about 486 MB). Docker uses it to check uncertain English words in the selected clips. This adds CPU time after ranking. Other languages use the original transcript. Check the names, wording and opening question before sharing.
 * To try a different local model, use `CLIPFORGE_MODEL=gemma3:12b ./clipforge`. This can download additional weights. The ordinary launcher selects the default on the next start. Models are never removed by the launcher.
 * For service diagnostics use `tail -n 40 "$HOME/Library/Logs/ClipForge/ollama.log"`. Leave the Ollama port bound to loopback. Keep the log private.
 
