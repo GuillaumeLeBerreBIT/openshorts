@@ -54,6 +54,8 @@ Choose **Gaming** for plays and reactions or **Esports analysis** for the reason
 * Edit the brief to specify what to keep, for example “Start before the Baron fight. Include the steal and the reaction. Skip the replay.” Use **Reuse a profile** to copy a saved project's brief, niche, layout and terms. Choose a source and confirm its permissions separately.
 * **Podcast** prioritises self-contained stories, **Educational** looks for an explanation and example, and **Entertainment** looks for setups and punchlines. **Custom** requires a brief. These four profiles use the speech picker and standard framing. To customise a gaming brief, edit it while keeping a game profile selected.
 
+For co-streams, keep the maximum long enough for the setup and reaction. Try 45 seconds. The English caption check listens to short overlapping windows and can fill gaps between matched words. It can still confuse simultaneous speakers, especially when they shout a name or score. Replay those seconds, use **Captions** to review wording and check the rendered video before sharing. The single caption track cannot preserve every simultaneous line.
+
 Before export, verify the opening question, names, scoreboard, start and ending. A score reflects the model's preference. A loud reaction can refer to an earlier play, and a quiet play can be missed. Source permissions, including permission to republish third-party match footage, remain your responsibility.
 
 ## Files and backup

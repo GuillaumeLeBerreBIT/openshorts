@@ -6,6 +6,8 @@ import subprocess
 
 import numpy as np
 
+import clipforge_profiles as profiles
+
 
 def activity(path, audio, duration):
     """Measure changes per second without retaining video or long raw audio arrays."""
@@ -38,10 +40,119 @@ def activity(path, audio, duration):
     return motion, sound
 
 
+# Combat words anchor the video evidence. Reactions can arrive several
+# seconds later, with missing word timings while the casters talk over it.
+_ACTION = re.compile(
+    r"\b(?:dash(?:es|ed)?|flash(?:es|ed)?|leaps?|dives?|steals?|stole|"
+    r"outplays?|engages?|catches|caught|jumps?|snipes?|clutches|flanks?|"
+    r"stuns?|knocks?|ult(?:s|ed)?|kills?|dies|died|collapses?|takes down)\b", re.I)
+_REACTION = re.compile(
+    r"\b(?:oh my|no (?:\w+ )?way|no no|what a|how (?:did|is|can)|unbelievable|"
+    r"(?:can['’]?t|cannot) be|insane|crazy|it['’]?s over|let['’]?s go|"
+    r"are you|what the|wow|holy)\b", re.I)
+
+
+def _end(words, i, duration):
+    following = words[i+1].start if i+1 < len(words) else duration
+    return min(duration, words[i].end + .28, (words[i].end + following) / 2)
+
+
+def _plays(words, duration, low, high, motion, passage_type):
+    """Offer the picker whole plays. Never move a clip after it was scored."""
+    from bisect import bisect_left, bisect_right
+    starts = [w.start for w in words]
+    cues = [re.sub(r"[^\w’']", "", w.text.lower()) for w in words]
+    reactions = [w.start for i, w in enumerate(words)
+                 if _REACTION.match(" ".join(cues[i:i+3]))]
+    seen = set()
+    for i in reversed(range(len(words))):
+        word = words[i]
+        if not _ACTION.search(word.text):
+            continue
+        t = word.start
+        # A burst of activity near the call supports a play. Avoid jumping
+        # backwards solely on the strength of a loud menu or crowd cut.
+        a, b = max(0, int(t)-2), min(len(motion), int(t)+5)
+        if b <= a or max(motion[a:b]) < 4:
+            continue
+        first = bisect_left(reactions, t+1)
+        if first == len(reactions) or reactions[first] - t > min(14, high*.55):
+            continue
+        reaction = reactions[first]
+        if reaction in seen:
+            continue
+        # Include a chain of responses, but don't chase an unrelated later
+        # outburst or sacrifice the action to fit the duration limit.
+        last = reaction
+        for r in reactions[first+1:]:
+            if r-last > 12 or r-t > min(32, high*.74):
+                break
+            last = r
+        lo = bisect_left(starts, max(0, t - min(13, high*.5)))
+        hi = bisect_right(starts, t + high)
+        openings, endings = [], []
+        for j in range(lo, hi):
+            w = words[j]
+            prev = words[j-1] if j else None
+            if w.start <= t - min(2, high*.15) and (not prev or w.start >= prev.end):
+                gap = w.start-prev.end if prev else w.start
+                boundary = not prev or gap > .6 or re.search(r"[.!?]$", prev.text)
+                start = max(0, w.start-min(.14, gap/2))
+                cost = abs(t-start-min(8, high*.3)) + (0 if boundary else 6)
+                openings.append((cost, j, start))
+            if w.end < reaction + min(3, high*.15):
+                continue
+            gap = words[j+1].start-w.end if j+1 < len(words) else duration-w.end
+            if gap < 0 or (gap < .32 and not re.search(r"[.!?]$", w.text)):
+                continue
+            end = _end(words, j, duration)
+            cost = abs(end - max(t+17, last+8)) + (0 if re.search(r"[.!?]$", w.text) else 6)
+            endings.append((cost, j, end))
+        options = ((x+y, l, r, start, end) for x,l,start in openings for y,r,end in endings
+                   if low <= end-start <= high)
+        best = min(options, default=None)
+        if not best:
+            continue
+        _, l, r, start, end = best
+        p = passage_type(round(start, 3), round(end, 3), " ".join(w.text for w in words[l:r+1]))
+        peak = a + int(np.argmax(motion[a:b]))
+        seen.add(reaction)
+        yield p, dict(peak=round(float(np.clip(peak, start, end-.1)), 2),
+                      action=round(t, 2), reaction=round(reaction, 2))
+
+
+def _with_result(p, words, duration, high):
+    """Keep a brief numerical conclusion with the explanation leading to it."""
+    if not re.search(r"\d[.!?]$", p.text):
+        return p
+    tail = []
+    for i, w in enumerate(words):
+        if w.start < p.end:
+            continue
+        if w.end > min(p.end+8, p.start+high):
+            break
+        if not tail and (w.start-p.end > 1 or not re.match(r"(so|that|therefore|meaning|which)\b", w.text, re.I)):
+            break
+        tail.append(w.text)
+        if re.search(r"[.!?]$", w.text):
+            end = _end(words, i, duration)
+            if end-p.start <= high and re.search(r"\d", " ".join(tail)):
+                return type(p)(p.start, round(end, 3), p.text+" "+" ".join(tail))
+            break
+    return p
+
+
 def shortlist(passages, words, duration, low, high, target, motion, sound, passage_type):
     """Cover the timeline and include action without commentary."""
     if duration < low:
         return [], {}
+    passages = list(passages)
+    plays = {}
+    if profiles.profile() == "gaming":
+        plays = dict(_plays(words, duration, low, high, motion, passage_type))
+        passages.extend(plays)
+    elif profiles.profile() == "esports":
+        passages = [_with_result(p, words, duration, high) for p in passages]
     mix = np.clip(sound / 12, 0, 1) + np.clip(motion / 20, 0, 1)
     # Allow quiet play and reactions with no word timings. Never cut across
     # a spoken word when a timed commentary passage already covers the event.
@@ -66,6 +177,9 @@ def shortlist(passages, words, duration, low, high, target, motion, sound, passa
         metrics[p] = (score, dict(peak=round(max(p.start, peak), 2),
                                   motion=round(float(motion[a:b].max()), 2),
                                   reaction_db=round(float(sound[a:b].max()), 2)))
+        if p in plays:
+            metrics[p][1].update(plays[p])
+            metrics[p] = (score + 2, metrics[p][1])
     budget = max(12, target * 5)
     ranked = sorted(metrics, key=lambda p: -metrics[p][0])
     # Choose the best moment per section first, then fill strong alternatives.
@@ -102,7 +216,9 @@ def evidence(path, p, metrics):
     import cv2
     peak = metrics["peak"]
     frames = []
-    for time in (max(p.start, peak - 2), min(p.end - .1, peak + 1)):
+    before = metrics.get("action", peak - 2)
+    after = metrics.get("reaction", peak) + 1
+    for time in (max(p.start, before), min(p.end - .1, after)):
         try:
             raw = subprocess.check_output(
                 ["ffmpeg", "-v", "error", "-ss", str(time), "-i", path, "-frames:v", "1",

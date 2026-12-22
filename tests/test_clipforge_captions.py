@@ -100,3 +100,64 @@ def test_explicit_project_spelling_preserves_word_times_and_punctuation(monkeypa
     assert line['words'] == [dict(word=' Sylas,', start=.2, end=.6)]
     monkeypatch.setenv('CLIPFORGE_VOCABULARY', '')
     assert asr._transcribe_with_whisper('audio.wav')['text'] == 'Silas,'
+
+
+def test_co_stream_recovers_a_missing_call_and_replaces_a_misheard_phrase():
+    from clipforge_captions import reconcile_game
+    def w(text, t, prob=.96):
+        return dict(start=t, end=t+.35, word=text, probability=prob)
+    first = [w("Watch", 0), w("this.", .4), w("No", 4), w("way!", 4.4),
+             w("bad", 5, .15), w("spelling", 5.5, .28), w("again!", 6.4), w("Later.", 9)]
+    checked = [*first[:2], w("They", 1.5), w("stole", 2), w("it!", 2.5), *first[2:4],
+               w("Baron", 5), w("is", 5.4), w("gone", 5.9), first[6]]
+    transcript = {"segments": [{"text": "", "start": 0, "end": 10, "words": first}]}
+    assert reconcile_game(transcript, 0, 7, checked) == 2
+    assert transcript["text"] == "Watch this. They stole it! No way! Baron is gone again! Later."
+    result = transcript["segments"][0]["words"]
+    assert all(a["end"] <= b["start"] for a, b in zip(result, result[1:]))
+    assert result[-1] == first[-1]
+
+
+def test_co_stream_rejects_an_unsupported_number_and_mistimed_insertion():
+    from clipforge_captions import reconcile_game
+    def w(text, t, prob=.96):
+        return dict(start=t, end=t+.4, word=text, probability=prob)
+    first = [w("Only", 0), w("15", .5, .2), w("alive.", 1), w("Oh!", 5)]
+    checked = [first[0], w("50", .5), first[2], w("I", 3, .05), w("won!", 3.5, .06), first[3]]
+    data = {"segments": [dict(words=first, text="Only 15 alive. Oh!", start=0, end=6)]}
+    assert not reconcile_game(data, 0, 6, checked)
+    assert data["segments"][0]["words"] == first
+
+
+def test_game_review_deduplicates_an_overlap_and_reaches_the_last_syllable():
+    from types import SimpleNamespace
+    import numpy as np
+    from clipforge_captions import _windows
+
+    class Model:
+        calls = 0
+
+        def transcribe(self, audio, **opts):
+            self.calls += 1
+            def word(t, text):
+                return SimpleNamespace(start=t, end=t+.25, probability=.95, word=" " + text)
+            if self.calls == 1:
+                result = [word(16, "Watch"), word(18, "that")]
+            else:
+                result = [word(1, "that"), word(2.5, "play!")]
+            return [SimpleNamespace(words=result)], None
+    result = _windows(np.zeros(20*16000), Model(), 100, "", lambda text: text, [117])
+    assert [w["word"].strip() for w in result] == ["Watch", "that", "play!"]
+    assert result[-1]["end"] == 119.75
+
+
+def test_game_review_drops_a_truncated_clause_without_removing_a_negation():
+    from clipforge_captions import reconcile_game
+    def w(text, t, prob=.96):
+        return dict(start=t, end=t+.35, word=text, probability=prob)
+    first = [w("Watch.", 0), w("What?", 5)]
+    checked = [first[0], w("They", 1), w("didn't", 1.5, .61), w("win!", 2),
+               w("and", 2.5), w("then-", 3), w("Wow!", 4), first[1]]
+    data = {"segments": [dict(words=first, text="Watch. What?", start=0, end=6)]}
+    assert reconcile_game(data, 0, 6, checked) == 1
+    assert data["text"] == "Watch. They didn't win! Wow! What?"

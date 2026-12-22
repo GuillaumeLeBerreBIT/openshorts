@@ -1,5 +1,21 @@
 # Verification
 
+## Play and reaction replay
+
+The host suite passed 3,136 tests with 207 skipped. All 165 targeted tests passed in the rebuilt Docker image with networking disabled. Cases cover a reaction after missing commentary, an unrelated later shout, numeric conclusions, duplicated words across an audio window, short final windows, number preservation and interrupted clauses.
+
+The local replays used byte-identical copies of the two recordings below, their original first-pass Whisper transcripts, the same profiles, briefs and three 20–45 second targets. The old projects stayed intact. Each run repeated motion and audio analysis, frame sampling, OCR, Gemma ranking, caption verification and rendering. After the first co-stream export missed the caster’s line, the final caption check used the original transcript and the selected cuts again with a revised downmix for recognition gaps. The two changed exports were re-rendered from their clean portrait layers. The selection times and opening text stayed fixed.
+
+| Highlight | Previous source time | New source time | Listening check |
+|---|---|---|---|
+| Fnatic vs G2, Noah’s dash | 08:32.76–08:54.57 | 08:04.13–08:48.86 | The first pick now contains the dash around 08:11, the caster’s call and Caedrel’s response. The initial shortlist lacked the dash entirely. |
+| Fnatic vs G2, gold lead | 02:06.79–02:31.68 | 02:06.79–02:31.68 | The new captions recover one mention of the gold lead. Two others remain inaccurate. |
+| HLE vs G2, Sylas damage | 14:50.29–15:14.86 | 14:54.79–15:20.00 | The speaker gives the 80 damage total before the cut ends. Sylas and Q still need spelling checks. |
+
+The other three new picks cover the later Baron fight, Warwick and Cassiopeia. These replaced earlier selections. The online sources are linked below. The private comparison in `.clipforge/reviews/league-gaming-v2/Compare.html` pairs actual MP4 exports and shows the old and new transcripts over the same source intervals. The separate reviewed MP4 and SRT for Noah use manually timed captions and a revised title. The automatic output recovers “Noah has died” and G2 but still mishears “yet again” and the series score.
+
+Each new download matched its corresponding render byte for byte and decoded as 1080 × 1920 H.264 with AAC audio. Chrome played all six pairs and their jump controls at widths of 1,250 and 390 pixels. Synchronised playback uses the shared source interval when there is one. The local ZIP passed an integrity check.
+
 ## League of Legends
 
 The host suite passed 3,129 tests with 207 skipped. All 158 targeted tests passed inside the rebuilt image with networking disabled. Eight dashboard tests passed in Chrome. The live studio also restored the projects after a rebuild. A new form defaulted to Gaming and League. Loading an Esports profile copied the vocabulary without selecting a source or confirming permission.

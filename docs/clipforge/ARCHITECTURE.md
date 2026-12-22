@@ -27,6 +27,12 @@ For explicit imports, the server validates the download acknowledgement, extract
 
 For vertical gameplay, seven samples support edge face detection. The renderer keeps a full-width version of the screen and reserves space for the detected cameras, opening question and subtitles. Camera crops stay fixed for a cut. Re-rendering resolves the saved project in the output directory. Explicit editor framing overrides take priority. Standard profiles retain the speech and speaker pipeline below.
 
+### Plays and reactions
+
+Gaming looks for timed English play calls, motion near the call and a reaction within the following 14 seconds. A candidate may bridge a gap in speech recognition. The start favours a sentence or pause about eight seconds before the play. The end follows the reaction, subject to the project’s duration bounds. A call and a reaction each get an evidence frame. Whole plays have a priority bonus during candidate screening and final selection. Saved model scores remain unchanged. Other candidates still come from the usual speech and activity scans. Esports analysis can extend a numeric statement through a short follow-up that gives the result.
+
+The English game caption pass checks selected audio in overlapping 19-second windows with local Whisper small.en. A pause can shift the next window slightly. A gap over two seconds in word timings triggers floating-point stereo downmixing before this pass. Matching words close in time anchor window joins and corrections. A confident phrase between two anchors can recover missing speech. A proposed correction with a different sequence of digits is rejected. This can leave misheard scores unchanged. Both voices share a caption track. There is no speaker separation.
+
 ## Passage selection
 
 [Audio analysis](../../clipforge_speech.py) measures mono audio energy every 20 ms. Near Whisper word boundaries the picker looks for a sustained dip relative to the surrounding speech. This can reveal a pause even if Whisper includes the silence in the next word. Candidate cuts prefer punctuation and quiet transitions, leave room for trailing syllables, and stay inside the requested length. If the audio scan or word timings are unavailable the selector uses transcript boundaries alone.

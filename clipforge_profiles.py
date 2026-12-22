@@ -61,3 +61,11 @@ def vocabulary():
     if profile() in GAMING and os.getenv("CLIPFORGE_GAME") == "league":
         terms += ", " + LEAGUE
     return ", ".join(dict.fromkeys(t.strip() for t in re.split("[,;\n]", terms) if t.strip()))
+
+
+def review_hints():
+    """Keep the short-window decoder focused on the creator's own names."""
+    terms = [term.split("=")[-1].strip() for term in _terms()]
+    if os.getenv("CLIPFORGE_GAME") == "league":
+        terms += ["gold lead", "Baron", "teamfight", "Smite", "Flash"]
+    return ", ".join(dict.fromkeys(terms))

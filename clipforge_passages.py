@@ -429,7 +429,7 @@ def _whole_stories(rows, ranked, target):
     return rows
 
 
-def _finalists(ranked, target, topics, guidance):
+def _finalists(ranked, target, topics, guidance, signals=None):
     # Preserve the best disjoint set. Offer additional independent stories
     # without letting a large pool of overlapping variants dominate the edit.
     # A lowercase lead-in in an otherwise sentence-cased transcript is
@@ -438,7 +438,9 @@ def _finalists(ranked, target, topics, guidance):
 
     def opening_cost(p):
         return 15 if sentence_case and p.text[:1].islower() else 0
-    adjusted = [(max(50, score - opening_cost(p)), key, p)
+    def play_bonus(p):
+        return 18 if signals and "action" in signals.get(p, {}) else 0
+    adjusted = [(max(50, score - opening_cost(p)) + play_bonus(p), key, p)
                 for score, key, p in ranked if score >= 50]
     rows = _best_set(adjusted, target)
     for row in sorted(adjusted, key=lambda x: -x[0]):
@@ -515,7 +517,7 @@ def select(transcript, duration, media_path=None):
             topics[key] = topic
             ranked.append((score, key, batch[key]))
     clips = []
-    chosen = _finalists(ranked, target, topics, guidance)
+    chosen = _finalists(ranked, target, topics, guidance, signals)
     if media_path and os.getenv("CLIPFORGE_ENGLISH_REVIEW"):
         import clipforge_captions
         clipforge_captions.review(transcript, media_path, chosen)
