@@ -8,10 +8,14 @@ native() { ./bin/clipforge-ollama "$@"; }
 compose() { docker compose -p clipforge -f compose.clipforge.yaml "$@"; }
 
 case "${1:-start}" in
-  stop) native stop ;;
+  up) set -- start ;;
+  down) set -- stop ;;
+esac
+case "${1:-start}" in
+  stop) ;;
   status) native status ;;
   start|rebuild|logs) ;;
-  *) echo "Usage: ./clipforge [start|stop|status|logs|rebuild]" >&2; exit 2 ;;
+  *) echo "Usage: ./clipforge [up|down|start|stop|status|logs|rebuild]" >&2; exit 2 ;;
 esac
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   echo "ClipForge needs Docker Desktop with Docker Compose installed." >&2
@@ -26,13 +30,36 @@ case "$endpoint" in
   unix://*) ;;
   *) echo "Select a local Docker Desktop context before running ClipForge." >&2; exit 1 ;;
 esac
-if ! docker info --format '{{.ServerVersion}}' >/dev/null 2>&1; then
-  echo "Start Docker Desktop, wait until the engine is running, then try again." >&2
-  exit 1
+engine_ready() { docker info --format '{{.ServerVersion}}' >/dev/null 2>&1; }
+if ! engine_ready; then
+  case "${1:-start}" in
+    stop)
+      native stop
+      echo "Stopped ClipForge-managed Ollama. Docker is unavailable, so studio shutdown could not be verified."
+      exit 1 ;;
+    status|logs)
+      echo "Docker Desktop is unavailable."
+      exit 1 ;;
+  esac
+  if [ "$(uname -s)" != Darwin ] || ! open -g -a Docker; then
+    echo "Start Docker Desktop, wait until the engine is running, then try again." >&2
+    exit 1
+  fi
+  echo "Waiting for Docker Desktop…"
+  attempts=0
+  until engine_ready; do
+    attempts=$((attempts + 1))
+    if [ "$attempts" -ge 60 ]; then echo "Docker Desktop did not become ready." >&2; exit 1; fi
+    sleep 2
+  done
 fi
 
 case "${1:-start}" in
-  stop) compose down; exit ;;
+  stop)
+    compose down
+    native stop
+    echo "ClipForge stopped. Your library and models are still on this Mac."
+    exit ;;
   logs)
     echo "Ollama log: $HOME/Library/Logs/ClipForge/ollama.log"
     compose logs --tail=100 -f studio; exit ;;

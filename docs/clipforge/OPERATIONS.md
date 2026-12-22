@@ -2,13 +2,13 @@
 
 ## Start and stop
 
-Start Docker Desktop and wait for its engine. The launcher handles native Ollama and the studio container. On macOS, double-click **Start ClipForge.command** in the project folder. It opens [the studio](http://127.0.0.1:5175/) when ready. Double-click **Stop ClipForge.command** to shut it down. If Finder cannot run the shortcut, open Terminal in this folder and use the same commands as the shortcuts.
+On macOS, double-click **ClipForge.command**. Choose **1** to launch Docker Desktop if needed, start local Ollama and open [the studio](http://127.0.0.1:5175/). Reopen the menu and choose **2** to stop the studio and its managed Ollama service. Docker Desktop stays open for other projects. **3** shows status and **q** closes just the menu. The separate Start and Stop shortcuts still work. You can also use Terminal in this folder.
 
 ```sh
-./clipforge          # start or reopen the services
+./clipforge up       # start or reopen the services
 ./clipforge status   # check studio, installed models and active processor
 ./clipforge logs     # follow studio output, Ctrl-C to leave
-./clipforge stop     # stop both services, keep the library and models
+./clipforge down     # stop both services, keep the library and models
 ```
 
 With the terminal launcher, open <http://127.0.0.1:5175/> yourself. Closing the terminal or tab leaves processing running. Wait for active renders before stopping. After restarting Docker or your computer, start ClipForge manually. Use this launcher alone. The upstream Compose setup in the original README also uses port 5175.
@@ -58,7 +58,18 @@ For co-streams, keep the maximum long enough for the setup and reaction. Try 45 
 
 Before export, verify the opening question, names, scoreboard, start and ending. A score reflects the model's preference. A loud reaction can refer to an earlier play, and a quiet play can be missed. Source permissions, including permission to republish third-party match footage, remain your responsibility.
 
+## Manual YouTube uploads
+
+1. Finish your trim and caption corrections, then open **YouTube report** on the clip. Local Gemma drafts copy from the selected words, clip title and project context. A **Basic draft** uses existing text if generation fails. Neither mode watches the play. Check who did what, player names, numbers and the patch against the footage.
+2. Edit the title, description and comma-separated tags. Check any creator and source link included from the project. Verify permission for the original footage, commentary and music, and include all required credits. Private permission notes stay out of the report.
+3. Use **Save report** to keep your version. **New draft** replaces the working text. Your saved version stays on disk until you save again. A changed cut, transcript or title can invalidate the saved version. Download a TXT first if you need to keep an earlier draft.
+4. Download the MP4 and use **Copy** beside each field when uploading manually in YouTube Studio. **Download TXT** exports the current fields separately. Saving leaves the on-screen hook, MP4 and ZIP unchanged. ClipForge has no connection to your YouTube account.
+
+The studio allows up to 100 characters for titles, 5,000 for descriptions and 30 tags within a combined 500-character limit including separators and quotes around multiword tags. Keep tags relevant. See [YouTube's tag guidance](https://support.google.com/youtube/answer/146402?hl=en) and [channel monetization policies](https://support.google.com/youtube/answer/1311392?hl=en).
+
 ## Files and backup
+
+Saved upload reports live in `.clipforge/output/<job-id>/.youtube-<index>.json` with a zero-based clip index. The library backup below includes them. Deleting a clip removes its saved report.
 
 The hidden `.clipforge/` folder holds private data. Use Command-Shift-period to see it in Finder. `uploads/` contains normalised recordings. Each `output/<job-id>/` contains a hidden project record, metadata, transcript data, editing files and renders. Keep both directories together. The library persists until you delete projects. Monitor usage with `du -sh .clipforge/*`.
 
@@ -114,6 +125,8 @@ Open a saved project and play an export before retiring the previous copy. Never
 Logs may include file names and transcript details. Keep them private.
 
 ## Updating the local fork
+
+Work on `codex/clipforge-local`. Review `git status -sb`, stage the intended files and commit locally. The configured `origin` points to the GitHub fork. Only push there if you want to share the branch. A local commit leaves the fork on GitHub and the original OpenShorts project untouched. Keep private media, reports and models out of commits.
 
 Back up the library, record `git rev-parse HEAD` and check for uncommitted changes. Stop the app. Review updates in a separate local branch created from `codex/clipforge-local`. For upstream changes, use a reviewed copy of mutonby/openshorts and compare it with the [baseline](REPOSITORY_AUDIT.md). Check upload restrictions, persistence, the Docker build and licenses before merging. The launcher never pulls Git changes.
 

@@ -10,13 +10,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from jsonfile import write_json_atomic
+import clipforge_reports as reports
 
 
 _ALLOWED = re.compile(
     r"/(?:|health/ready|assets/[^/]+|fonts/[^/]+|fonts\.css|clipforge\.svg|"
     r"videos/[0-9a-f-]{36}/[^/.][^/]*\.mp4|"
     r"api/(?:config|process|status/[0-9a-f-]{36}|source(?:-url)?/[0-9a-f-]{36}|"
-    r"clipforge/projects(?:/[0-9a-f-]{36}(?:/retry|/export|/clips/\d+)?)?|"
+    r"clipforge/projects(?:/[0-9a-f-]{36}(?:/retry|/export|/clips/\d+(?:/youtube)?)?)?|"
     r"clip/(?:rerender|reframe|[0-9a-f-]{36}/\d+/(?:transcript|edl|scenes))|"
     r"subtitle(?:/remove)?|hook))"
 )
@@ -87,6 +88,31 @@ def install(api, engine):
         return FileResponse(locate(job_id, clips, index), media_type="video/mp4",
                             filename=filename(project, clips, index))
 
+    def report_inputs(job_id, index):
+        project, metadata, clips = open_project(job_id)
+        locate(job_id, clips, index)
+        info, credit, revision = reports.context(project, json.loads(metadata.read_text()), index)
+        return metadata.parent / f".youtube-{index}.json", info, credit, revision
+
+    @api.post(resource + "/youtube")
+    def youtube_draft(job_id: str, index: int, fresh: bool = False):
+        path, info, credit, revision = report_inputs(job_id, index)
+        if not fresh and path.is_file() and not path.is_symlink():
+            saved = json.loads(path.read_text())
+            if saved.get("revision") == revision:
+                return saved
+        return dict(reports.generate(info, credit), revision=revision)
+
+    @api.put(resource + "/youtube")
+    async def save_youtube(job_id: str, index: int, draft: reports.Report):
+        async with engine._rerender_locks.setdefault(job_id, asyncio.Lock()):
+            path, _, _, revision = report_inputs(job_id, index)
+            if revision != draft.revision:
+                raise HTTPException(409, "This clip has changed. Reopen its YouTube report.")
+            saved = dict(draft.model_dump(), method="saved")
+            write_json_atomic(path, saved)
+            return saved
+
     @api.get(base + "/export")
     async def selected(job_id: str, indices: str):
         if not re.fullmatch(r"\d{1,3}(?:,\d{1,3}){0,99}", indices):
@@ -105,6 +131,7 @@ def install(api, engine):
             write_json_atomic(metadata, data)
             clips[index].update(change)
             if change.get("deleted"):
+                (metadata.parent / f".youtube-{index}.json").unlink(missing_ok=True)
                 # Keep the slot to preserve EDL indices. Only remove that slot's renders.
                 suffix = metadata.name.removesuffix("_metadata.json") + f"_clip_{index+1}.mp4"
                 for recipe in metadata.parent.glob(".hookrecipe_hooked_*_" + suffix + ".*"):

@@ -3,6 +3,7 @@ import { Captions, Check, Crosshair, Download, Pencil, Scissors, Trash2, Type } 
 import ClipEditor from './ClipEditor'
 import ReframeEditor from './ReframeEditor'
 import SubtitleModal from './SubtitleModal'
+import YouTubeReport from './YouTubeReport'
 import HookModal from './HookModal'
 import { apiJson } from '../lib/api'
 
@@ -96,6 +97,8 @@ function Candidate({ jobId, clip, index, endpoint, selected, toggle, onRefresh }
             .map(([Icon, label, action]) => <button key={action} className="btn-ghost border border-rule" disabled={busy}
               onClick={() => setDialog(action)}><Icon size={16}/>{label}</button>)}
         </div>
+        <YouTubeReport key={JSON.stringify([file, title, clip.start, clip.end])}
+          endpoint={exportUrl + '/youtube'} filename={'YouTube-' + jobId.slice(0, 8) + '-' + String(index + 1).padStart(2, '0')}/>
         <div className="flex items-center flex-wrap gap-3 pt-4 border-t border-rule">
           <a className="btn-primary" href={exportUrl}><Download size={16}/>Download MP4</a>
           <button className="btn-danger" disabled={busy} onClick={() => {

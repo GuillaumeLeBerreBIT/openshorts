@@ -6,19 +6,21 @@ New projects start with **Gaming** and **League of Legends**. Use **Esports anal
 
 **First setup on a new Mac** requires Docker Desktop and the native Ollama command line tool (`brew install ollama`). The ClipForge launcher handles the model download and starts Ollama for you.
 
-**On a Mac**, start Docker Desktop and double-click [Start ClipForge.command](Start%20ClipForge.command) in Finder. It opens [ClipForge](http://127.0.0.1:5175/) when ready. Double-click [Stop ClipForge.command](Stop%20ClipForge.command) to shut down. Your projects stay in `.clipforge/`.
+**On a Mac**, double-click [ClipForge.command](ClipForge.command) in Finder. Press **1** to start and open [ClipForge](http://127.0.0.1:5175/), **2** to stop or **3** to check status. Open the same file again whenever you need the menu. Your projects stay in `.clipforge/`.
 
 **From Terminal**, run these commands in this folder as needed.
 
 ```sh
-./clipforge          # start, then open http://127.0.0.1:5175/
+./clipforge up       # start, then visit http://127.0.0.1:5175/
 ./clipforge status   # check the studio, model and GPU
-./clipforge stop     # shut down
+./clipforge down     # shut down
 ```
 
 The first run downloads images and models. No API key or account is required. Try a video with clear speech lasting at least 45 seconds. Select a rights basis, confirm permission and choose **Generate clips**. Choose **YouTube** to paste a single video link you have permission to download. This step needs internet. Under **Upload file**, the optional reference link remains passive.
 
 ClipForge compares stories across the recording, looks for pauses to protect word endings and follows the speaker in suitable two-person shots. Check each opening question, caption and cut before exporting. You can adjust them in the project. After changing the app code, run `./clipforge rebuild` once to refresh the Docker image.
+
+For a manual upload, open **YouTube report** under a finished clip. [Edit, save and copy the title, description and tags](docs/clipforge/OPERATIONS.md#manual-youtube-uploads) or download a TXT alongside the MP4. Nothing gets posted.
 
 [Setup, troubleshooting and backup](docs/clipforge/OPERATIONS.md) · [Local tickets and specs](docs/clipforge/IMPLEMENTATION_BACKLOG.md) · [Verification](docs/clipforge/TESTING.md) · [Model benchmark](docs/clipforge/BENCHMARK.md) · [Licenses](docs/clipforge/THIRD_PARTY_NOTICES.md)
 

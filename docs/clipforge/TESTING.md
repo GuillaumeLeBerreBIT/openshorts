@@ -1,5 +1,13 @@
 # Verification
 
+## Manual upload reports
+
+The host suite passed 3,140 tests with 207 skipped. The rebuilt image passed 169 targeted tests without network access. Dashboard lint, production build and nine browser tests passed. Cases cover stale cuts, edited words, private notes, unsupported numbers, tag filtering, offline fallback, deletion, copying and text downloads.
+
+The six League clips from the replay below produced five Gemma drafts and one basic draft. A model draft attributed Noah’s dash to Caps. The fallback copied garbled commentary about a gold lead. Review the text even when the fields pass validation.
+
+After editing and saving all six reports, the Mac launcher stopped the idle studio and its managed Ollama service, then started both and opened the studio. Chrome loaded the three Gaming reports at 1,240 pixels and the three Esports reports at 390 pixels. Each TXT matched all three saved fields. The private combined report and editing notes are in `.clipforge/reviews/league-gaming-v2/YouTube-reports.txt` on the test Mac. No upload was attempted.
+
 ## Play and reaction replay
 
 The host suite passed 3,136 tests with 207 skipped. All 165 targeted tests passed in the rebuilt Docker image with networking disabled. Cases cover a reaction after missing commentary, an unrelated later shout, numeric conclusions, duplicated words across an audio window, short final windows, number preservation and interrupted clauses.

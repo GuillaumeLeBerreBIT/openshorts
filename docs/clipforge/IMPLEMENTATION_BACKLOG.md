@@ -16,5 +16,6 @@
 | [10 Native Ollama and timed passages](../../.scratch/clipforge/issues/10-local-ranking.md) | [S6](../../.scratch/clipforge/specs/S6.md) | 03 Local selection, 06 Recovery | done |
 | [11 Gaming and reusable content profiles](../../.scratch/clipforge/issues/11-game-profiles.md) | [S7](../../.scratch/clipforge/specs/S7.md) | 05 Editing and exports, 09 YouTube source, 10 Native Ollama and timed passages | done |
 | [12 Play and reaction](../../.scratch/clipforge/issues/12-play-reaction.md) | [S7](../../.scratch/clipforge/specs/S7.md) | 11 Gaming and reusable content profiles | done |
+| [13 Manual upload reports and Mac launcher](../../.scratch/clipforge/issues/13-upload-reports.md) | [S3](../../.scratch/clipforge/specs/S3.md) | 06 Recovery, 12 Play and reaction | done |
 
 Tickets 01–06 cover the initial local app. Ticket 09 adds the requested optional YouTube import. Publishing and hosting stay deferred by choice. Each linked ticket contains its acceptance checklist.

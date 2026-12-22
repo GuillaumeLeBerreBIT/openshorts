@@ -224,3 +224,32 @@ test('reuse a niche vocabulary and brief without copying the old permissions or 
   assert.equal(await page.getByLabel('Project name').inputValue(), '')
   assert.equal(await page.getByLabel(/I confirm/).isChecked(), false)
 })
+
+test('YouTube report supports manual upload, editing, copy and a text download', async t => {
+  const job = { job_id: 'episode', project_name: 'My match', status: 'completed', created_at: 1700000000 }
+  const page = await studio(t, [job])
+  await page.evaluate(() => { navigator.clipboard.writeText = async value => { window.copiedText = value } })
+  await page.setViewportSize({ width: 390, height: 900 })
+  const clip = { start: 5, end: 27, video_url: '/videos/episode/first.mp4', video_title_for_youtube_short: 'Game' }
+  await page.route('**/videos/episode/first.mp4', route => route.fulfill({ status: 204 }))
+  await page.route('**/api/status/episode', route => route.fulfill({ json: { ...job, result: { clips: [clip] } } }))
+  let saved
+  await page.route('**/clips/0/youtube', route => {
+    if (route.request().method() === 'PUT') saved = { ...route.request().postDataJSON(), method: 'saved' }
+    return route.fulfill({ json: saved || { title: 'The fight', description: 'Watch the flank.', tags: ['G2', 'League of Legends'], revision: 'v1', method: 'model' } })
+  })
+  await page.getByRole('link', { name: /My match/ }).click()
+  await page.getByRole('button', { name: 'YouTube report' }).click()
+  await page.getByLabel('YouTube title').fill('Why did Caps turn?')
+  await page.getByRole('button', { name: 'Copy title' }).click()
+  assert.equal(await page.evaluate(() => window.copiedText), 'Why did Caps turn?')
+  await page.getByRole('button', { name: 'Save report' }).click()
+  await page.getByText('Saved on this Mac').waitFor()
+  assert.deepEqual(saved.tags, ['G2', 'League of Legends'])
+  const download = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Download TXT' }).click()
+  const file = await download
+  const body = require('node:fs').readFileSync(await file.path(), 'utf8')
+  for (const text of ['Why did Caps turn?', 'Watch the flank.', 'G2, League of Legends']) assert.ok(body.includes(text))
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+})
